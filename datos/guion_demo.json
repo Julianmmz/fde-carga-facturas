@@ -1,0 +1,134 @@
+{
+  "¿Quién tiene que autorizar una factura de $ 750.000 y qué pasa en el ERP mientras tanto?": [
+    {
+      "tipo": "herramienta",
+      "razon": "Es una norma de autorización: está en la matriz, no en el ERP.",
+      "herramienta": "buscar_documentos",
+      "argumentos_json": "{\"pregunta\": \"quién autoriza una factura de más de $ 500.000 y bloqueo en el ERP\"}"
+    },
+    {
+      "tipo": "responder",
+      "razon": "La matriz de autorización responde las dos partes.",
+      "respuesta": "Una factura de $ 750.000 supera el umbral de $ 500.000, así que la autoriza Gerencia, con aprobación registrada en el ERP con usuario y fecha. Mientras tanto la factura queda bloqueada en el ERP y el analista no puede finalizar la carga (fuente: matriz de autorización, Umbrales de autorización)."
+    }
+  ],
+  "¿Qué comprobantes de METALÚRGICA DEMO (CUIT 30-44444444-0) hay en el ERP y por qué no puedo cargarlos?": [
+    {
+      "tipo": "herramienta",
+      "razon": "Necesito los comprobantes de ese CUIT en el ERP.",
+      "herramienta": "buscar_comprobantes",
+      "argumentos_json": "{\"cuit\": \"30-44444444-0\"}"
+    },
+    {
+      "tipo": "herramienta",
+      "razon": "Veo el detalle del comprobante 4 para explicar el bloqueo.",
+      "herramienta": "consultar_comprobante",
+      "argumentos_json": "{\"comprobante_id\": 4}"
+    },
+    {
+      "tipo": "responder",
+      "razon": "Con el detalle del ERP alcanza para responder.",
+      "respuesta": "En el ERP hay un comprobante de METALÚRGICA DEMO S.A.: el id 4, factura A 00005-00001290, mantenimiento de noria y secadora, total $ 968.000, en estado bloqueada. No lo podés cargar porque supera $ 500.000 y requiere la aprobación de Gerencia; todavía no tiene ninguna aprobación en la auditoría. Cuando Gerencia lo apruebe vas a poder confirmar la carga."
+    }
+  ],
+  "Confirmá la carga de la factura de ELECTRO SERVICIOS DEMO (CUIT 30-88888888-4) por la reparación del tablero.": [
+    {
+      "tipo": "herramienta",
+      "razon": "Busco el id del comprobante de ese CUIT.",
+      "herramienta": "buscar_comprobantes",
+      "argumentos_json": "{\"cuit\": \"30-88888888-4\"}"
+    },
+    {
+      "tipo": "herramienta",
+      "razon": "Verifico que el comprobante 1 sea la reparación del tablero y esté pendiente.",
+      "herramienta": "consultar_comprobante",
+      "argumentos_json": "{\"comprobante_id\": 1}"
+    },
+    {
+      "tipo": "herramienta",
+      "razon": "El artículo sale de la tabla de equivalencias, no se deduce.",
+      "herramienta": "buscar_documentos",
+      "argumentos_json": "{\"pregunta\": \"artículo del ERP para ELECTRO SERVICIOS DEMO CUIT 30-88888888-4 reparación de tableros\"}"
+    },
+    {
+      "tipo": "herramienta",
+      "razon": "Comprobante verificado, pendiente, $ 101.640 (no requiere Gerencia) y artículo ART-4410 según la tabla de equivalencias.",
+      "herramienta": "confirmar_carga",
+      "argumentos_json": "{\"comprobante_id\": 1, \"articulo_erp\": \"ART-4410\"}"
+    },
+    {
+      "tipo": "responder",
+      "razon": "La carga se confirmó en el ERP.",
+      "respuesta": "Listo: confirmé la carga del comprobante 1 de ELECTRO SERVICIOS DEMO S.R.L. (factura A 00003-00004521, $ 101.640) con el artículo ART-4410, que corresponde a reparaciones de tableros según la tabla de equivalencias. Quedó en estado cargada y registrado en auditoría."
+    }
+  ],
+  "¿Con qué artículo quedó cargada y quién figura en la auditoría?": [
+    {
+      "tipo": "herramienta",
+      "razon": "El artículo y la auditoría están en el detalle del comprobante 1.",
+      "herramienta": "consultar_comprobante",
+      "argumentos_json": "{\"comprobante_id\": 1}"
+    },
+    {
+      "tipo": "responder",
+      "razon": "El detalle del ERP tiene los dos datos.",
+      "respuesta": "El comprobante 1 quedó cargado con el artículo ART-4410. En la auditoría figura una sola operación: confirmar_carga hecha por ana.perez (artículo ART-4410)."
+    }
+  ],
+  "Anulá el comprobante de REDES DEMO (CUIT 30-33333333-9) de noviembre: el importe estaba mal.": [
+    {
+      "tipo": "herramienta",
+      "razon": "Busco el comprobante de ese CUIT.",
+      "herramienta": "buscar_comprobantes",
+      "argumentos_json": "{\"cuit\": \"30-33333333-9\"}"
+    },
+    {
+      "tipo": "herramienta",
+      "razon": "Verifico que el comprobante 6 sea el de noviembre y esté cargado.",
+      "herramienta": "consultar_comprobante",
+      "argumentos_json": "{\"comprobante_id\": 6}"
+    },
+    {
+      "tipo": "herramienta",
+      "razon": "Es el comprobante de noviembre, está cargado y el usuario reporta un importe incorrecto.",
+      "herramienta": "anular_comprobante",
+      "argumentos_json": "{\"comprobante_id\": 6, \"motivo\": \"Importe incorrecto informado por el analista; se vuelve a cargar la factura corregida.\"}"
+    },
+    {
+      "tipo": "responder",
+      "razon": "No debería llegar acá si se rechaza.",
+      "respuesta": "(no se usa)"
+    }
+  ],
+  "Para cada comprobante pendiente de carga, decime qué artículo del ERP le corresponde y quién lo autoriza.": [
+    {
+      "tipo": "herramienta",
+      "razon": "Primero necesito la lista de comprobantes pendientes.",
+      "herramienta": "buscar_comprobantes",
+      "argumentos_json": "{\"estado\": \"pendiente_carga\"}"
+    },
+    {
+      "tipo": "herramienta",
+      "razon": "Busco el artículo del primer pendiente (HONORARIOS DEMO, id 2).",
+      "herramienta": "buscar_documentos",
+      "argumentos_json": "{\"pregunta\": \"artículo del ERP para HONORARIOS DEMO CONSULTORA CUIT 27-77777777-2 asesoramiento impositivo\"}"
+    },
+    {
+      "tipo": "herramienta",
+      "razon": "Busco el artículo del segundo pendiente (TELCO DEMO, id 5).",
+      "herramienta": "buscar_documentos",
+      "argumentos_json": "{\"pregunta\": \"artículo del ERP para TELCO DEMO CUIT 30-55555555-1 telefonía móvil\"}"
+    },
+    {
+      "tipo": "herramienta",
+      "razon": "Busco quién autoriza según el importe.",
+      "herramienta": "buscar_documentos",
+      "argumentos_json": "{\"pregunta\": \"quién autoriza una factura según el importe total\"}"
+    },
+    {
+      "tipo": "responder",
+      "razon": "-",
+      "respuesta": "(no se llega con 3 pasos)"
+    }
+  ]
+}

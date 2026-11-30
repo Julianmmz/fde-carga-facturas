@@ -11,6 +11,8 @@ PRECIOS_USD_POR_MILLON = {
     "gemini-3.5-flash-lite": {"entrada": 0.30, "salida": 2.50},
     "gemini-3.1-flash-lite": {"entrada": 0.25, "salida": 1.50},
     "gemini-2.5-flash-lite": {"entrada": 0.10, "salida": 0.40},
+    # Demostración del agente sin API (src/agente/sin_api.py): no llama a ningún modelo.
+    "guion-sin-api": {"entrada": 0.0, "salida": 0.0},
 }
 
 

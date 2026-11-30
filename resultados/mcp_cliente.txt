@@ -1,0 +1,71 @@
+> python -m src.mcp_erp.cliente
+== 4 herramientas en el servidor erp-agrodemo ==
+
+- buscar_comprobantes(cuit: string pattern=^\d{2}-\d{8}-\d$ | null = None, estado: enum[pendiente_carga, bloqueada, aprobada, cargada, anulada] | null = None, limite: integer minimum=1 maximum=50 = 10)
+    LECTURA. Lista comprobantes de proveedores del ERP con su estado actual.
+
+    Usar para preguntas como "¿qué facturas están pendientes de carga?" o "¿qué tiene cargado
+    el proveedor con CUIT X?", y para encontrar el `id` de un comprobante antes de consultarlo o
+    modificarlo. Estados: pendiente_carga, bloqueada (más de $ 500.000, espera a Gerencia),
+    aprobada, cargada, anulada. Devuelve id, CUIT, razón social, tipo, punto de venta, número,
+    total y estado. No devuelve el artículo ni la auditoría: para eso, consultar_comprobante.
+- consultar_comprobante(comprobante_id: integer minimum=1)
+    LECTURA. Devuelve el detalle completo de UN comprobante por su id: proveedor, producto o
+    servicio facturado, total, vencimiento, artículo del ERP, estado, si requiere aprobación de
+    Gerencia y su historial de auditoría.
+
+    Usar antes de confirmar o anular un comprobante, para verificar que es el correcto. Si no se
+    conoce el id, buscarlo primero con buscar_comprobantes.
+- confirmar_carga(comprobante_id: integer minimum=1, articulo_erp: string pattern=^ART-\d{4}$, usuario: string pattern=^[a-z][a-z0-9._]{2,29}$)
+    ESCRITURA (requiere aprobación humana). Confirma la carga de un comprobante pendiente con
+    su artículo del ERP. Pasa a estado `cargada` y queda habilitado para el próximo pago.
+
+    Solo para comprobantes en estado pendiente_carga o aprobada. El ERP rechaza uno bloqueado
+    (más de $ 500.000 sin aprobación de Gerencia). El artículo tiene que salir de la tabla de
+    equivalencias (buscar_documentos), nunca deducirse. Finalizar la carga no tiene vuelta atrás.
+- anular_comprobante(comprobante_id: integer minimum=1, motivo: string minLength=10 maxLength=300, usuario: string pattern=^[a-z][a-z0-9._]{2,29}$)
+    ESCRITURA (requiere aprobación humana). Anula un comprobante ya cargado para que no salga
+    el pago (procedimiento ante un error detectado después de finalizar la carga).
+
+    Solo para comprobantes en estado `cargada`. No borra nada: el comprobante queda `anulada` y
+    el motivo en auditoría. Para corregir datos, después se vuelve a cargar la factura correcta.
+
+== Llamada: buscar_comprobantes({"estado": "pendiente_carga"}) ==
+ok=True
+[
+  {
+    "id": 1,
+    "cuit": "30-88888888-4",
+    "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.",
+    "tipo_comprobante": "01",
+    "punto_venta": 3,
+    "numero": 4521,
+    "total": 101640.0,
+    "estado": "pendiente_carga"
+  },
+  {
+    "id": 2,
+    "cuit": "27-77777777-2",
+    "razon_social": "HONORARIOS DEMO CONSULTORA",
+    "tipo_comprobante": "11",
+    "punto_venta": 1,
+    "numero": 217,
+    "total": 45000.0,
+    "estado": "pendiente_carga"
+  },
+  {
+    "id": 5,
+    "cuit": "30-55555555-1",
+    "razon_social": "TELCO DEMO S.A.",
+    "tipo_comprobante": "01",
+    "punto_venta": 2,
+    "numero": 77801,
+    "total": 89540.0,
+    "estado": "pendiente_carga"
+  }
+]
+
+> python -m src.mcp_erp.cliente --herramienta confirmar_carga --argumentos '{"comprobante_id": 4, "articulo_erp": "ART-4401", "usuario": "ana.perez"}'
+== Llamada: confirmar_carga({"comprobante_id": 4, "articulo_erp": "ART-4401", "usuario": "ana.perez"}) ==
+ok=False
+"Error executing tool confirmar_carga: El comprobante 4 está bloqueado: supera $ 500.000 y Gerencia todavía no lo aprobó."

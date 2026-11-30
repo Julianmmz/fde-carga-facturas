@@ -7,8 +7,11 @@ Sistema de carga asistida de facturas de proveedores del curso Forward Deployed 
 - **PE3 — RAG con permisos:** responde con los documentos del cliente (matriz de autorización,
   procedimiento, catálogo de artículos, equivalencias y presupuesto) con búsqueda híbrida,
   filtro por rol en la consulta a la base y fuentes citadas (HU3). Ver [RAG](#rag-pe3).
+- **PE4 — agente supervisado:** un agente en LangGraph decide entre buscar documentos (el RAG),
+  consultar el ERP o actuar sobre él a través de un servidor MCP propio, con bucle limitado,
+  estado persistente y aprobación humana antes de cada escritura. Ver [Agente](#agente-pe4).
 
-Un analista revisa siempre el borrador: el motor no registra nada en ningún sistema. Todos
+Un analista revisa siempre el borrador. Desde la PE4 el agente sí escribe en el ERP (simulado), pero solo lo que una persona aprueba. Todos
 los datos del repositorio son ficticios.
 
 **Evidencia:** las salidas reales de terminal están en este README: [PE3](#evidencia-pe3--salidas-reales),
@@ -126,6 +129,60 @@ puede leer nunca sale de la base, así que no llega ni a los resultados ni al pr
 **Sin evidencia:** si la búsqueda no trae nada para ese rol, devuelve `requiere_humano = true`
 sin llamar al modelo; si trae algo pero no alcanza, el modelo lo indica. Una cita a un fragmento
 no recuperado, o un código que no figura en lo citado, es un error de validación y se reintenta.
+
+## Agente (PE4)
+
+Entregable: `FDE_PE4_Apellido_Nombre.pdf` (lo arma `src/pdf_pe4.py` con lo que hay en `resultados/`).
+
+```powershell
+# ERP simulado (SQLite, datos ficticios): crea datos/erp.sqlite
+.\.venv\Scripts\python.exe -m src.erp.sistema --reiniciar
+
+# Servidor MCP: el script cliente lo lanza por stdio, lista las herramientas y llama a una
+.\.venv\Scripts\python.exe -m src.mcp_erp.cliente
+.\.venv\Scripts\python.exe -m src.mcp_erp.cliente --herramienta consultar_comprobante --argumentos '{\"comprobante_id\": 4}'
+
+# Conversación: cada comando es un proceso nuevo; el estado queda en datos/checkpoints.sqlite
+.\.venv\Scripts\python.exe -m src.agente.chat --thread t1 "Confirmá la carga de la factura de ELECTRO SERVICIOS DEMO (CUIT 30-88888888-4)"
+.\.venv\Scripts\python.exe -m src.agente.chat --thread t1 --estado
+.\.venv\Scripts\python.exe -m src.agente.chat --thread t1 --aprobar --aprobador marta.gomez
+.\.venv\Scripts\python.exe -m src.agente.chat --thread t1 --rechazar "motivo" --aprobador marta.gomez
+
+# Las 5 conversaciones de ejemplo (reinicia ERP y checkpoints) → resultados/agente_conversaciones.txt
+.\.venv\Scripts\python.exe -m src.agente.demo
+# Sin clave: decisiones guionadas, todo lo demás real → resultados/agente_conversaciones_sin_api.txt
+.\.venv\Scripts\python.exe -m src.agente.demo --sin-api
+
+# Diagrama del grafo en Mermaid → resultados/grafo_agente.mmd
+.\.venv\Scripts\python.exe -m src.agente.grafo --mermaid
+
+# PDF de la entrega (usa la corrida real si existe; si no, la sin API)
+.\.venv\Scripts\python.exe -m src.pdf_pe4 --autor "Apellido Nombre"
+```
+
+| Archivo | Qué hace |
+|---|---|
+| `src/erp/sistema.py` | ERP simulado en SQLite: comprobantes, reglas (bloqueo > $ 500.000, anular solo cargados) y auditoría inmodificable |
+| `src/mcp_erp/servidor.py` | Servidor MCP `erp-agrodemo` (stdio): `buscar_comprobantes`, `consultar_comprobante` (lectura), `confirmar_carga`, `anular_comprobante` (escritura) |
+| `src/mcp_erp/conexion.py`, `cliente.py` | Cliente MCP síncrono y script que lista y llama herramientas |
+| `src/agente/grafo.py` | Grafo: `decidir`, `ejecutar_herramienta`, `pedir_aprobacion` (`interrupt`), `responder`; límite de pasos |
+| `src/agente/herramientas.py` | Catálogo: `buscar_documentos` (RAG PE3) + herramientas listadas del servidor MCP; cuáles son escritura |
+| `src/agente/contratos.py` | `Decision`: lo que devuelve el modelo en cada paso, validado contra el catálogo |
+| `src/agente/chat.py`, `demo.py` | CLI con traza y `SqliteSaver`; corrida de las 5 conversaciones |
+| `src/agente/sin_api.py`, `datos/guion_demo.json` | Modo demostración sin clave (ver abajo) |
+| `tests/test_agente.py` | Aprobada/rechazada, límite, retomar desde otro proceso, usuario inyectado, servidor MCP real |
+
+**Estado del grafo:** `mensajes`, `usuario`, `pasos`, `pendiente_aprobacion` y `accion` (lo último que se
+decidió). **Aprobación:** depende del nombre de la herramienta (`ESCRITURA` en `herramientas.py`), no de
+que el modelo la pida; `ejecutar_herramienta` además verifica que se ejecuten exactamente los parámetros
+aprobados, y el `usuario` de la operación lo pone la sesión, no el modelo. **Límite:** `--max-pasos` o
+`AGENTE_MAX_PASOS` (6 por defecto); al llegar, no se llama al modelo y se responde con lo que se alcanzó a hacer.
+
+**Modo sin API.** `resultados/agente_conversaciones_sin_api.txt` se generó sin clave: las decisiones del
+nodo `decidir` salen de `datos/guion_demo.json` (y pasan por la misma validación) y `buscar_documentos`
+usa solo BM25. El grafo, el `interrupt`, el checkpointer, el servidor MCP, el ERP y los resultados de las
+herramientas son reales. Con `GEMINI_API_KEY` y la ingesta del RAG hecha, `python -m src.agente.demo`
+corre lo mismo con el modelo y guarda `resultados/agente_conversaciones.txt`.
 
 ## Evidencia PE3 — salidas reales
 

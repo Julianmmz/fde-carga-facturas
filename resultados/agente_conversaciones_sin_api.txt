@@ -1,0 +1,123 @@
+===== Conversación 1: Solo consulta (documentos) =====
+
+> python -m src.agente.chat --thread conv-1 '¿Quién tiene que autorizar una factura de $ 750.000 y qué pasa en el ERP mientras tanto?'
+(modelo: guion-sin-api)
+[usuario ana.perez / analista] ¿Quién tiene que autorizar una factura de $ 750.000 y qué pasa en el ERP mientras tanto?
+[decidir 1/6] herramienta buscar_documentos {"pregunta": "quién autoriza una factura de más de $ 500.000 y bloqueo en el ERP"}
+    razón: Es una norma de autorización: está en la matriz, no en el ERP.
+[ejecutar_herramienta] buscar_documentos → ok: [{"fragmento_id": "matriz_autorizacion#03", "seccion": "Umbrales de autorización", "texto": "| Importe total de la factura | Quién autoriza | Cómo queda registr…
+[decidir 2/6] responder — razón: La matriz de autorización responde las dos partes.
+[responder] Una factura de $ 750.000 supera el umbral de $ 500.000, así que la autoriza Gerencia, con aprobación registrada en el ERP con usuario y fecha. Mientras tanto la factura queda bloqueada en el ERP y el analista no puede finalizar la carga (fuente: matriz de autorización, Umbrales de autorización).
+
+===== Conversación 2: Solo consulta (ERP) =====
+
+> python -m src.agente.chat --thread conv-2 '¿Qué comprobantes de METALÚRGICA DEMO (CUIT 30-44444444-0) hay en el ERP y por qué no puedo cargarlos?'
+(modelo: guion-sin-api)
+[usuario ana.perez / analista] ¿Qué comprobantes de METALÚRGICA DEMO (CUIT 30-44444444-0) hay en el ERP y por qué no puedo cargarlos?
+[decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-44444444-0"}
+    razón: Necesito los comprobantes de ese CUIT en el ERP.
+[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 4, "cuit": "30-44444444-0", "razon_social": "METALÚRGICA DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 5, "numero": 1290, "total": 968000.0, "est…
+[decidir 2/6] herramienta consultar_comprobante {"comprobante_id": 4}
+    razón: Veo el detalle del comprobante 4 para explicar el bloqueo.
+[ejecutar_herramienta] consultar_comprobante → ok: {"id": 4, "cuit": "30-44444444-0", "razon_social": "METALÚRGICA DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 5, "numero": 1290, "fecha_emision": "2026-1…
+[decidir 3/6] responder — razón: Con el detalle del ERP alcanza para responder.
+[responder] En el ERP hay un comprobante de METALÚRGICA DEMO S.A.: el id 4, factura A 00005-00001290, mantenimiento de noria y secadora, total $ 968.000, en estado bloqueada. No lo podés cargar porque supera $ 500.000 y requiere la aprobación de Gerencia; todavía no tiene ninguna aprobación en la auditoría. Cuando Gerencia lo apruebe vas a poder confirmar la carga.
+
+===== Conversación 3: Acción aprobada, retomada en otro proceso con el mismo thread_id =====
+
+> python -m src.agente.chat --thread conv-3 'Confirmá la carga de la factura de ELECTRO SERVICIOS DEMO (CUIT 30-88888888-4) por la reparación del tablero.'
+(modelo: guion-sin-api)
+[usuario ana.perez / analista] Confirmá la carga de la factura de ELECTRO SERVICIOS DEMO (CUIT 30-88888888-4) por la reparación del tablero.
+[decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-88888888-4"}
+    razón: Busco el id del comprobante de ese CUIT.
+[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobante": "01", "punto_venta": 3, "numero": 4521, "total": 101640…
+[decidir 2/6] herramienta consultar_comprobante {"comprobante_id": 1}
+    razón: Verifico que el comprobante 1 sea la reparación del tablero y esté pendiente.
+[ejecutar_herramienta] consultar_comprobante → ok: {"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobante": "01", "punto_venta": 3, "numero": 4521, "fecha_emision":…
+[decidir 3/6] herramienta buscar_documentos {"pregunta": "artículo del ERP para ELECTRO SERVICIOS DEMO CUIT 30-88888888-4 reparación de tableros"}
+    razón: El artículo sale de la tabla de equivalencias, no se deduce.
+[ejecutar_herramienta] buscar_documentos → ok: [{"fragmento_id": "equivalencias_proveedores#02", "seccion": "Proveedores de mantenimiento", "texto": "| CUIT | Razón social | Qué factura | Artículo del ERP |\…
+[decidir 4/6] herramienta confirmar_carga {"comprobante_id": 1, "articulo_erp": "ART-4410", "usuario": "ana.perez"}
+    razón: Comprobante verificado, pendiente, $ 101.640 (no requiere Gerencia) y artículo ART-4410 según la tabla de equivalencias.
+[pedir_aprobacion] PAUSA: el grafo espera una decisión humana (interrupt)
+    acción:     confirmar_carga
+    parámetros: {"comprobante_id": 1, "articulo_erp": "ART-4410", "usuario": "ana.perez"}
+    resumen:    Confirmar la carga del comprobante 1: ELECTRO SERVICIOS DEMO S.R.L. (CUIT 30-88888888-4), tipo 01 00003-00004521, total $ 101.640,00, estado pendiente_carga, con el artículo ART-4410.
+    por qué:    Comprobante verificado, pendiente, $ 101.640 (no requiere Gerencia) y artículo ART-4410 según la tabla de equivalencias.
+
+(thread conv-3 pausado en ['pedir_aprobacion']; retomalo con --aprobar o --rechazar)
+
+> python -m src.agente.chat --thread conv-3 --estado
+thread_id=conv-3  próximo nodo=['pedir_aprobacion']
+usuario={'id': 'ana.perez', 'rol': 'analista'}  pasos=4  pendiente_aprobacion=sí
+mensajes (8):
+  [usuario] Confirmá la carga de la factura de ELECTRO SERVICIOS DEMO (CUIT 30-88888888-4) por la reparación del tablero.
+  [agente] llamo a buscar_comprobantes {"cuit": "30-88888888-4"}
+  [herramienta buscar_comprobantes] [{"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comproban…
+  [agente] llamo a consultar_comprobante {"comprobante_id": 1}
+  [herramienta consultar_comprobante] {"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobant…
+  [agente] llamo a buscar_documentos {"pregunta": "artículo del ERP para ELECTRO SERVICIOS DEMO CUIT 30-88888888-4 reparación de tableros"}
+  [herramienta buscar_documentos] [{"fragmento_id": "equivalencias_proveedores#02", "seccion": "Proveedores de mantenimiento", "texto"…
+  [agente] llamo a confirmar_carga {"comprobante_id": 1, "articulo_erp": "ART-4410", "usuario": "ana.perez"}
+
+> python -m src.agente.chat --thread conv-3 --aprobar --aprobador marta.gomez
+(modelo: guion-sin-api)
+(retomo el thread conv-3 con la decisión de marta.gomez)
+[pedir_aprobacion] marta.gomez APROBÓ confirmar_carga {"comprobante_id": 1, "articulo_erp": "ART-4410", "usuario": "ana.perez"}
+[ejecutar_herramienta] confirmar_carga → ok: {"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobante": "01", "punto_venta": 3, "numero": 4521, "fecha_emision":…
+[decidir 5/6] responder — razón: La carga se confirmó en el ERP.
+[responder] Listo: confirmé la carga del comprobante 1 de ELECTRO SERVICIOS DEMO S.R.L. (factura A 00003-00004521, $ 101.640) con el artículo ART-4410, que corresponde a reparaciones de tableros según la tabla de equivalencias. Quedó en estado cargada y registrado en auditoría.
+
+> python -m src.agente.chat --thread conv-3 '¿Con qué artículo quedó cargada y quién figura en la auditoría?'
+(modelo: guion-sin-api)
+[usuario ana.perez / analista] ¿Con qué artículo quedó cargada y quién figura en la auditoría?
+[decidir 1/6] herramienta consultar_comprobante {"comprobante_id": 1}
+    razón: El artículo y la auditoría están en el detalle del comprobante 1.
+[ejecutar_herramienta] consultar_comprobante → ok: {"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobante": "01", "punto_venta": 3, "numero": 4521, "fecha_emision":…
+[decidir 2/6] responder — razón: El detalle del ERP tiene los dos datos.
+[responder] El comprobante 1 quedó cargado con el artículo ART-4410. En la auditoría figura una sola operación: confirmar_carga hecha por ana.perez (artículo ART-4410).
+
+===== Conversación 4: Acción rechazada =====
+
+> python -m src.agente.chat --thread conv-4 'Anulá el comprobante de REDES DEMO (CUIT 30-33333333-9) de noviembre: el importe estaba mal.'
+(modelo: guion-sin-api)
+[usuario ana.perez / analista] Anulá el comprobante de REDES DEMO (CUIT 30-33333333-9) de noviembre: el importe estaba mal.
+[decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-33333333-9"}
+    razón: Busco el comprobante de ese CUIT.
+[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 6, "cuit": "30-33333333-9", "razon_social": "REDES DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 1, "numero": 3310, "total": 60500.0, "estado": "…
+[decidir 2/6] herramienta consultar_comprobante {"comprobante_id": 6}
+    razón: Verifico que el comprobante 6 sea el de noviembre y esté cargado.
+[ejecutar_herramienta] consultar_comprobante → ok: {"id": 6, "cuit": "30-33333333-9", "razon_social": "REDES DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 1, "numero": 3310, "fecha_emision": "2026-11-02",…
+[decidir 3/6] herramienta anular_comprobante {"comprobante_id": 6, "motivo": "Importe incorrecto informado por el analista; se vuelve a cargar la factura corregida.", "usuario": "ana.perez"}
+    razón: Es el comprobante de noviembre, está cargado y el usuario reporta un importe incorrecto.
+[pedir_aprobacion] PAUSA: el grafo espera una decisión humana (interrupt)
+    acción:     anular_comprobante
+    parámetros: {"comprobante_id": 6, "motivo": "Importe incorrecto informado por el analista; se vuelve a cargar la factura corregida.", "usuario": "ana.perez"}
+    resumen:    Anular el comprobante 6: REDES DEMO S.A. (CUIT 30-33333333-9), tipo 01 00001-00003310, total $ 60.500,00, estado cargada. Motivo: Importe incorrecto informado por el analista; se vuelve a cargar la factura corregida.
+    por qué:    Es el comprobante de noviembre, está cargado y el usuario reporta un importe incorrecto.
+
+(thread conv-4 pausado en ['pedir_aprobacion']; retomalo con --aprobar o --rechazar)
+
+> python -m src.agente.chat --thread conv-4 --rechazar 'El importe coincide con el contrato: no hay que anularlo.' --aprobador marta.gomez
+(modelo: guion-sin-api)
+(retomo el thread conv-4 con la decisión de marta.gomez)
+[pedir_aprobacion] marta.gomez RECHAZÓ anular_comprobante {"comprobante_id": 6, "motivo": "Importe incorrecto informado por el analista; se vuelve a cargar la factura corregida.", "usuario": "ana.perez"}. Motivo del rechazo: El importe coincide con el contrato: no hay que anularlo.
+[responder] No ejecuté la acción porque marta.gomez la rechazó: El importe coincide con el contrato: no hay que anularlo. La acción propuesta era: Anular el comprobante 6: REDES DEMO S.A. (CUIT 30-33333333-9), tipo 01 00001-00003310, total $ 60.500,00, estado cargada. Motivo: Importe incorrecto informado por el analista; se vuelve a cargar la factura corregida. El ERP quedó sin cambios.
+
+===== Conversación 5: Llega al límite de pasos (--max-pasos 3) =====
+
+> python -m src.agente.chat --thread conv-5 --max-pasos 3 'Para cada comprobante pendiente de carga, decime qué artículo del ERP le corresponde y quién lo autoriza.'
+(modelo: guion-sin-api)
+[usuario ana.perez / analista] Para cada comprobante pendiente de carga, decime qué artículo del ERP le corresponde y quién lo autoriza.
+[decidir 1/3] herramienta buscar_comprobantes {"estado": "pendiente_carga"}
+    razón: Primero necesito la lista de comprobantes pendientes.
+[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 2, "cuit": "27-77777777-2", "razon_social": "HONORARIOS DEMO CONSULTORA", "tipo_comprobante": "11", "punto_venta": 1, "numero": 217, "total": 45000.0, "…
+[decidir 2/3] herramienta buscar_documentos {"pregunta": "artículo del ERP para HONORARIOS DEMO CONSULTORA CUIT 27-77777777-2 asesoramiento impositivo"}
+    razón: Busco el artículo del primer pendiente (HONORARIOS DEMO, id 2).
+[ejecutar_herramienta] buscar_documentos → ok: [{"fragmento_id": "equivalencias_proveedores#04", "seccion": "Servicios profesionales", "texto": "| CUIT | Razón social | Qué factura | Artículo del ERP |\n| 27…
+[decidir 3/3] herramienta buscar_documentos {"pregunta": "artículo del ERP para TELCO DEMO CUIT 30-55555555-1 telefonía móvil"}
+    razón: Busco el artículo del segundo pendiente (TELCO DEMO, id 5).
+[ejecutar_herramienta] buscar_documentos → ok: [{"fragmento_id": "equivalencias_proveedores#05", "seccion": "Servicios recurrentes", "texto": "| CUIT | Razón social | Qué factura | Artículo del ERP |\n| 30-5…
+[decidir] LÍMITE: ya se usaron 3 de 3 pasos, no se llama al modelo
+[responder] Llegué al máximo de 3 pasos sin terminar de resolver la consulta, así que me detengo acá. No ejecuté ninguna acción sobre el ERP. Alcancé a hacer: buscar_comprobantes {"estado": "pendiente_carga"}; buscar_documentos {"pregunta": "artículo del ERP para HONORARIOS DEMO CONSULTORA CUIT 27-77777777-2 asesoramiento impositivo"}; buscar_documentos {"pregunta": "artículo del ERP para TELCO DEMO CUIT 30-55555555-1 telefonía móvil"}. Dividí la consulta en partes más chicas o derivala a un analista.
+
