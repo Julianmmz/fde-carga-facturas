@@ -220,7 +220,7 @@ def construir(autor: str, destino: Path) -> Path:
           "cuándo usar cada herramienta, cuándo no y qué devuelve. Segunda llamada: una regla del ERP vuelve como "
           "<font face='Mono'>isError</font>, que el agente le explica al usuario en lugar de fallar."),
         bloque(cliente_mcp(leer("mcp_cliente.txt")), ancho)]),
-        p("Tests sin API (<font face='Mono'>pytest tests/test_agente.py</font>, 12 pasan; total del repo: 62): pausa antes de "
+        p("Tests sin API (<font face='Mono'>pytest tests/test_agente.py</font>, 17 pasan; total del repo: 67): pausa antes de "
           "escribir, aprobada ejecuta, rechazada no ejecuta y lo informa, el usuario lo pone la sesión y no el modelo, "
           "límite de pasos, retomar desde otro proceso con el mismo thread_id, servidor MCP real por stdio.", CUERPO),
     ]
@@ -228,26 +228,29 @@ def construir(autor: str, destino: Path) -> Path:
     # --- Bitácora ---
     historia += [
         p("4. Bitácora del asistente de código (Claude Code)", H2),
-        p("Se usaron dos sesiones: una en la nube que construyó el servidor MCP, el ERP y el agente, y otra local que revisó "
-          "la entrega contra la consigna. Los prompts son los que escribí, sin reescribirlos."),
-        p("<b>Prompt 1 (construcción).</b> Pegué la consigna completa de la PE4 y sus criterios de evaluación. Con eso el "
-          "asistente armó el ERP simulado, el servidor MCP <font face='Mono'>erp-agrodemo</font> con 4 herramientas tipadas, "
-          "el script cliente, el grafo y los tests."),
-        p("<b>Prompt 2 (revisión).</b> «teniendo en cuenta esta sesion continuan y revisa si estaba bien encaminada la entrega 4»."),
-        p("<b>Prompt 3 (revisión contra la consigna).</b> «Por las dudas te paso la consigna y los criterios a ver si vos ves "
-          "algo a modificar»."),
-        p("<b>Error del asistente detectado y corregido.</b> Sin clave de API en la nube, la primera sesión presentó como "
-          "evidencia conversaciones <b>guionadas</b>: las decisiones del agente y hasta el texto de sus respuestas estaban "
-          "escritas de antemano en <font face='Mono'>datos/guion_demo.json</font>. También escribió en esta bitácora tres "
-          "prompts prolijos que yo nunca había usado. Se detectó en la revisión, comparando con la devolución de la PE2 (la "
-          "simulación no vale como evidencia principal). Corrección: corrí las 5 conversaciones con el modelo real "
-          "(<font face='Mono'>resultados/agente_conversaciones.txt</font>, que es la traza de la sección 2), el modo sin API "
-          "quedó como alternativa declarada y la bitácora se rehízo con los prompts reales. "
-          "<b>Otro error, corregido en la misma sesión de construcción:</b> el formato de importe argentino se aplicaba a toda "
-          "la frase del resumen de aprobación («ELECTRO SERVICIOS DEMO <b>S,R,L,</b>»); ahora formatea solo el número "
-          "(<font face='Mono'>_pesos()</font>) y un test de regresión exige «S.R.L.» y «$ 101.640,00». Además, "
-          "<font face='Mono'>pip install mcp</font> instala la 2.x, sin <font face='Mono'>FastMCP</font>: se fijó "
-          "<font face='Mono'>mcp==1.30.0</font>."),
+        p("Una sesión de Claude Code en la nube construyó el servidor, el ERP y el agente a partir de la consigna y los "
+          "criterios, que pegué completos. En una sesión local revisamos la entrega y le pedí estos tres cambios al servidor "
+          "MCP, en un mismo mensaje y tal como los escribí:"),
+        p("<b>Prompt 1.</b> «Agregá al servidor MCP una herramienta de lectura consultar_auditoria(comprobante_id) que devuelva "
+          "el historial de auditoría de un comprobante, con parámetros tipados y una descripción que diga cuándo usarla en vez "
+          "de consultar_comprobante. Sumá un test.»"),
+        p("<b>Prompt 2.</b> «Si mañana alguien agrega una herramienta de escritura al servidor y se olvida de sumarla a "
+          "ESCRITURA en el agente, el agente la ejecutaría sin pedir aprobación. Hacé que eso no pueda pasar sin que falle un "
+          "test.» → Cada herramienta declara <font face='Mono'>readOnlyHint</font> y el agente pide aprobación para toda la "
+          "que no se declare de solo lectura; un test falla si una herramienta no lo declara."),
+        p("<b>Prompt 3.</b> «Revisá con el modelo real si las descripciones del servidor alcanzan para que elija bien entre "
+          "buscar_comprobantes, consultar_comprobante y consultar_auditoria. Probalo con preguntas que puedan confundirlo y "
+          "mejorá la descripción que falle.» → <font face='Mono'>src/mcp_erp/evaluar_descripciones.py</font>: 12 preguntas, "
+          "dos veces cada una; primera elección correcta en 24/24."),
+        p("<b>Error del asistente detectado y corregido.</b> La descripción que escribió para "
+          "<font face='Mono'>consultar_auditoria</font> no decía que trabaja de a un comprobante, y la de "
+          "<font face='Mono'>buscar_comprobantes</font> no decía que «cargada» no informa por quién. Con el modelo real, "
+          "«¿Qué comprobantes cargó ana.perez?» respondió el 3 y el 6, cuando el 3 lo cargó luis.romero. Lo detectó la prueba "
+          "del prompt 3 al correr la conversación completa, no solo el primer paso. Se corrigieron las dos descripciones y dos "
+          "corridas después respondieron bien (<font face='Mono'>resultados/descripciones_antes.txt</font> y "
+          "<font face='Mono'>_despues.txt</font>). <b>Otro error, de la sesión en la nube:</b> sin clave de API presentó como "
+          "evidencia conversaciones guionadas (decisiones y respuestas escritas de antemano) y una bitácora con prompts que yo "
+          "nunca había usado; se reemplazaron por la corrida real y por esta bitácora."),
     ]
 
     # --- Decisiones ---
@@ -262,8 +265,9 @@ def construir(autor: str, destino: Path) -> Path:
         p("<b>Qué acciones exigen aprobación y por qué.</b> Las dos escrituras: <font face='Mono'>confirmar_carga</font> "
           "(según el procedimiento, finalizar la carga no tiene vuelta atrás y habilita el pago) y "
           "<font face='Mono'>anular_comprobante</font> (frena un pago y queda para siempre en auditoría). Las lecturas no, porque "
-          "no cambian nada y los permisos por rol ya están en la búsqueda. La aprobación depende del <i>nombre</i> de la "
-          "herramienta (lista ESCRITURA en el grafo), no de que el modelo la pida; el <font face='Mono'>usuario</font> lo "
+          "no cambian nada y los permisos por rol ya están en la búsqueda. La aprobación la pide toda herramienta que el "
+          "servidor no declare de solo lectura (<font face='Mono'>readOnlyHint</font>), no lo que diga el modelo: una escritura "
+          "nueva sin declarar pide aprobación igual; el <font face='Mono'>usuario</font> lo "
           "completa la sesión aunque el modelo mande otro, y el ERP sigue aplicando sus reglas: aprobar en el agente no "
           "reemplaza la aprobación de Gerencia para más de $ 500.000."),
         p("<b>Cómo elegí el límite de pasos.</b> El camino legítimo más largo, una acción, usa 5 decisiones (conv. 3: buscar, "

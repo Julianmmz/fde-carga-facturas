@@ -1,0 +1,16 @@
+> python -m src.agente.chat --thread eval-usuario '¿Qué comprobantes cargó ana.perez?'   (corrida 1 de 2; la 2 dio el mismo resultado)
+(modelo: gemini-3.5-flash-lite)
+[usuario ana.perez / analista] ¿Qué comprobantes cargó ana.perez?
+[decidir 1/6] herramienta buscar_comprobantes {}
+    razón: Busco todos los comprobantes del ERP para filtrar y verificar cuáles fueron cargados por ana.perez consultando su auditoría.
+[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobante": "01", "punto_venta": 3, "numero": 4521, "total": 101640…
+[decidir 2/6] herramienta consultar_auditoria {"comprobante_id": 3}
+    razón: Consultar la auditoría del comprobante con id 3 para verificar si fue cargado por ana.perez.
+[ejecutar_herramienta] consultar_auditoria → ok: {"comprobante_id": 3, "razon_social": "AGROINSUMOS DEMO S.A.", "estado": "cargada", "eventos": [{"fecha_hora": "2026-10-06T10:15:00", "usuario": "luis.romero", …
+[decidir 3/6] herramienta consultar_auditoria {"comprobante_id": 6}
+    razón: Consultar la auditoría del comprobante 6 para verificar si fue cargado por ana.perez
+[ejecutar_herramienta] consultar_auditoria → ok: {"comprobante_id": 6, "razon_social": "REDES DEMO S.A.", "estado": "cargada", "eventos": [{"fecha_hora": "2026-11-03T09:40:00", "usuario": "ana.perez", "accion"…
+[decidir 4/6] responder — razón: Ya se consultó la auditoría de todos los comprobantes cargados y se identificó que ana.perez cargó el comprobante id 6 (REDES DEMO S.A.).
+[responder] La analista ana.perez cargó el comprobante con id 6 (REDES DEMO S.A., por un total de $ 60.500,00) el 03/11/2026.
+
+CORRECTO: revisa la auditoría de cada comprobante cargado y responde solo el 6 (el 3 lo cargó luis.romero).

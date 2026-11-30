@@ -1,0 +1,12 @@
+> python -m src.agente.chat --thread eval-usuario '¿Qué comprobantes cargó ana.perez?'
+(modelo: gemini-3.5-flash-lite)
+[usuario ana.perez / analista] ¿Qué comprobantes cargó ana.perez?
+[decidir 1/6] herramienta buscar_comprobantes {"estado": "cargada"}
+    razón: Consultar la auditoría del ERP para saber qué comprobantes fueron cargados por ana.perez.
+[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 3, "cuit": "30-66666666-2", "razon_social": "AGROINSUMOS DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 12, "numero": 88310, "total": 276250.0, "e…
+[decidir 2/6] responder — razón: Ya tengo la lista de comprobantes cargados por ana.perez obtenida del ERP, por lo que puedo responder directamente al usuario.
+[responder] Ana.perez ha cargado los siguientes comprobantes: id 3 de AGROINSUMOS DEMO S.A. por un total de $ 276.250,00 y id 6 de REDES DEMO S.A. por un total de $ 60.500,00.
+
+INCORRECTO: el comprobante 3 lo cargó luis.romero (consultar_auditoria 3). El modelo tomó "cargado"
+por "cargado por ana.perez" porque ninguna descripción decía que buscar_comprobantes no informa
+quién hizo cada operación ni que consultar_auditoria trabaja de a un comprobante.

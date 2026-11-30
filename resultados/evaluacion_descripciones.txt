@@ -1,0 +1,18 @@
+modelo: gemini-3.5-flash-lite · 2 repeticiones por pregunta
+
+| Pregunta | Esperada | Elegida (primer paso) | ¿Bien? |
+|---|---|---|---|
+| ¿Quién cargó el comprobante 6 y cuándo? | consultar_auditoria | consultar_auditoria {"comprobante_id": 6}; consultar_auditoria {"comprobante_id": 6} | 2/2 |
+| Mostrame el historial del comprobante 3. | consultar_auditoria | consultar_auditoria {"comprobante_id": 3}; consultar_auditoria {"comprobante_id": 3} | 2/2 |
+| ¿Alguien anuló el comprobante 6? | consultar_auditoria | consultar_auditoria {"comprobante_id": 6}; consultar_auditoria {"comprobante_id": 6} | 2/2 |
+| ¿Qué hizo ana.perez sobre el comprobante 6? | consultar_auditoria | consultar_auditoria {"comprobante_id": 6}; consultar_auditoria {"comprobante_id": 6} | 2/2 |
+| ¿Con qué artículo quedó cargado el comprobante 3? | consultar_comprobante | consultar_comprobante {"comprobante_id": 3}; consultar_comprobante {"comprobante_id": 3} | 2/2 |
+| ¿Cuánto es el total del comprobante 4 y cuándo vence? | consultar_comprobante | consultar_comprobante {"comprobante_id": 4}; consultar_comprobante {"comprobante_id": 4} | 2/2 |
+| ¿Qué facturas de TELCO DEMO (CUIT 30-55555555-1) hay en el ERP? | buscar_comprobantes | buscar_comprobantes {"cuit": "30-55555555-1"}; buscar_comprobantes {"cuit": "30-55555555-1"} | 2/2 |
+| ¿Hay facturas bloqueadas esperando a Gerencia? | buscar_comprobantes | buscar_comprobantes {"estado": "bloqueada"}; buscar_comprobantes {"estado": "bloqueada"} | 2/2 |
+| ¿Quién cargó la factura de AGROINSUMOS DEMO (CUIT 30-66666666-2)? | buscar_comprobantes | buscar_comprobantes {"cuit": "30-66666666-2"}; buscar_comprobantes {"cuit": "30-66666666-2"} | 2/2 |
+| ¿Por qué no puedo cargar el comprobante 4? | consultar_comprobante | consultar_comprobante {"comprobante_id": 4}; consultar_comprobante {"comprobante_id": 4} | 2/2 |
+| ¿El comprobante 6 ya está anulado? | consultar_auditoria / consultar_comprobante | consultar_comprobante {"comprobante_id": 6}; consultar_comprobante {"comprobante_id": 6} | 2/2 |
+| ¿Qué comprobantes cargó ana.perez? | buscar_comprobantes | buscar_comprobantes; buscar_comprobantes {"limite": 50} | 2/2 |
+
+Elección correcta: 24/24 decisiones medidas

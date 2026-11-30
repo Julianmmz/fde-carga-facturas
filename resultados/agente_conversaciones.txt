@@ -3,11 +3,11 @@
 > python -m src.agente.chat --thread conv-1 '¿Quién tiene que autorizar una factura de $ 750.000 y qué pasa en el ERP mientras tanto?'
 (modelo: gemini-3.5-flash-lite)
 [usuario ana.perez / analista] ¿Quién tiene que autorizar una factura de $ 750.000 y qué pasa en el ERP mientras tanto?
-[decidir 1/6] herramienta buscar_documentos {"pregunta": "quien autoriza factura 750000 umbrales estado bloqueada"}
-    razón: Consulto la matriz de autorización y los umbrales para facturas superiores a 500000 pesos en los documentos internos.
+[decidir 1/6] herramienta buscar_documentos {"pregunta": "autorizar factura de 750.000 umbrales gerencia"}
+    razón: Consultar las normas y umbrales internos para saber quién debe autorizar una factura de 750.000 y el estado en el ERP.
 [ejecutar_herramienta] buscar_documentos → ok: [{"fragmento_id": "matriz_autorizacion#03", "seccion": "Umbrales de autorización", "texto": "| Importe total de la factura | Quién autoriza | Cómo queda registr…
-[decidir 2/6] responder — razón: Ya tengo la respuesta exacta sobre quién autoriza y el estado en el ERP según la matriz de autorización.
-[responder] Para una factura de $ 750.000 (superior a $ 500.000), la autorización debe realizarla Gerencia. En el ERP, la factura queda en estado 'bloqueada' hasta que Gerencia registre la aprobación, y el analista no puede finalizar su carga mientras permanezca bloqueada.
+[decidir 2/6] responder — razón: Ya tengo la respuesta exacta basada en la matriz de autorización para facturas mayores a $ 500.000.
+[responder] Para una factura de $ 750.000 (que supera el umbral de $ 500.000), tiene que autorizarla Gerencia. En el ERP, la factura queda en estado bloqueada hasta que Gerencia registra su aprobación, y el analista no puede finalizar la carga mientras esté bloqueada.
 WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
 
 ===== Conversación 2: Solo consulta (ERP) =====
@@ -16,10 +16,10 @@ WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-l
 (modelo: gemini-3.5-flash-lite)
 [usuario ana.perez / analista] ¿Qué comprobantes de METALÚRGICA DEMO (CUIT 30-44444444-0) hay en el ERP y por qué no puedo cargarlos?
 [decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-44444444-0"}
-    razón: Busco los comprobantes del proveedor METALÚRGICA DEMO para ver su estado actual y entender por qué no se pueden cargar.
+    razón: Busco los comprobantes del proveedor METALÚRGICA DEMO en el ERP para conocer su estado y ver por qué no se pueden cargar.
 [ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 4, "cuit": "30-44444444-0", "razon_social": "METALÚRGICA DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 5, "numero": 1290, "total": 968000.0, "est…
-[decidir 2/6] responder — razón: El comprobante está bloqueado porque supera los $ 500.000 y requiere aprobación de Gerencia.
-[responder] El comprobante ID 4 de METALÚRGICA DEMO S.A. por un total de $ 968.000,00 se encuentra en estado 'bloqueada'. No se puede cargar porque supera el umbral de $ 500.000 y requiere la aprobación previa de Gerencia.
+[decidir 2/6] responder — razón: El comprobante está bloqueado porque su total ($968.000) supera el umbral de $500.000 y requiere la aprobación de Gerencia antes de poder cargarlo.
+[responder] El comprobante N° 1290 de METALÚRGICA DEMO S.A. por un total de $968.000 se encuentra en estado 'bloqueada'. No se puede cargar porque supera el umbral de $500.000 y requiere la aprobación previa de Gerencia.
 WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
 
 ===== Conversación 3: Acción aprobada, retomada en otro proceso con el mismo thread_id =====
@@ -28,21 +28,21 @@ WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-l
 (modelo: gemini-3.5-flash-lite)
 [usuario ana.perez / analista] Confirmá la carga de la factura de ELECTRO SERVICIOS DEMO (CUIT 30-88888888-4) por la reparación del tablero.
 [decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-88888888-4"}
-    razón: Busco los comprobantes del proveedor para encontrar el id de la factura de ELECTRO SERVICIOS DEMO.
+    razón: Busco los comprobantes del proveedor para encontrar el id de la factura indicada.
 [ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobante": "01", "punto_venta": 3, "numero": 4521, "total": 101640…
-[decidir 2/6] herramienta buscar_documentos {"pregunta": "Equivalencia proveedor ELECTRO SERVICIOS DEMO CUIT 30-88888888-4 artículo ERP"}
-    razón: Busco el artículo del ERP para el proveedor ELECTRO SERVICIOS DEMO en la tabla de equivalencias.
+[decidir 2/6] herramienta buscar_documentos {"pregunta": "equivalencia articulo proveedor ELECTRO SERVICIOS DEMO 30-88888888-4"}
+    razón: Busco el artículo del ERP correspondiente al proveedor ELECTRO SERVICIOS DEMO en la documentación para poder confirmar la carga.
 [ejecutar_herramienta] buscar_documentos → ok: [{"fragmento_id": "equivalencias_proveedores#02", "seccion": "Proveedores de mantenimiento", "texto": "| CUIT | Razón social | Qué factura | Artículo del ERP |\…
 [decidir 3/6] herramienta consultar_comprobante {"comprobante_id": 1}
-    razón: Consulto el comprobante antes de confirmar la carga para verificar los datos y el id exacto.
+    razón: Consulto el comprobante 1 para verificar que es el correcto antes de confirmar su carga.
 [ejecutar_herramienta] consultar_comprobante → ok: {"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobante": "01", "punto_venta": 3, "numero": 4521, "fecha_emision":…
 [decidir 4/6] herramienta confirmar_carga {"comprobante_id": 1, "articulo_erp": "ART-4410", "usuario": "ana.perez"}
-    razón: Se verificó el comprobante y la tabla de equivalencias para ELECTRO SERVICIOS DEMO por reparación de tableros corresponde al artículo ART-4410. Procedo a confirmar la carga.
+    razón: Tengo el comprobante verificado en estado pendiente_carga y el artículo correspondiente (ART-4410) de la tabla de equivalencias. Procedo a proponer la confirmación de la carga.
 [pedir_aprobacion] PAUSA: el grafo espera una decisión humana (interrupt)
     acción:     confirmar_carga
     parámetros: {"comprobante_id": 1, "articulo_erp": "ART-4410", "usuario": "ana.perez"}
     resumen:    Confirmar la carga del comprobante 1: ELECTRO SERVICIOS DEMO S.R.L. (CUIT 30-88888888-4), tipo 01 00003-00004521, total $ 101.640,00, estado pendiente_carga, con el artículo ART-4410.
-    por qué:    Se verificó el comprobante y la tabla de equivalencias para ELECTRO SERVICIOS DEMO por reparación de tableros corresponde al artículo ART-4410. Procedo a confirmar la carga.
+    por qué:    Tengo el comprobante verificado en estado pendiente_carga y el artículo correspondiente (ART-4410) de la tabla de equivalencias. Procedo a proponer la confirmación de la carga.
 
 (thread conv-3 pausado en ['pedir_aprobacion']; retomalo con --aprobar o --rechazar)
 WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
@@ -54,7 +54,7 @@ mensajes (8):
   [usuario] Confirmá la carga de la factura de ELECTRO SERVICIOS DEMO (CUIT 30-88888888-4) por la reparación del tablero.
   [agente] llamo a buscar_comprobantes {"cuit": "30-88888888-4"}
   [herramienta buscar_comprobantes] [{"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comproban…
-  [agente] llamo a buscar_documentos {"pregunta": "Equivalencia proveedor ELECTRO SERVICIOS DEMO CUIT 30-88888888-4 artículo ERP"}
+  [agente] llamo a buscar_documentos {"pregunta": "equivalencia articulo proveedor ELECTRO SERVICIOS DEMO 30-88888888-4"}
   [herramienta buscar_documentos] [{"fragmento_id": "equivalencias_proveedores#02", "seccion": "Proveedores de mantenimiento", "texto"…
   [agente] llamo a consultar_comprobante {"comprobante_id": 1}
   [herramienta consultar_comprobante] {"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobant…
@@ -65,18 +65,18 @@ mensajes (8):
 (retomo el thread conv-3 con la decisión de marta.gomez)
 [pedir_aprobacion] marta.gomez APROBÓ confirmar_carga {"comprobante_id": 1, "articulo_erp": "ART-4410", "usuario": "ana.perez"}
 [ejecutar_herramienta] confirmar_carga → ok: {"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobante": "01", "punto_venta": 3, "numero": 4521, "fecha_emision":…
-[decidir 5/6] responder — razón: La carga de la factura de ELECTRO SERVICIOS DEMO (id 1) fue confirmada exitosamente con el artículo ART-4410 y ya se encuentra en estado cargada.
-[responder] Se confirmó con éxito la carga de la factura de ELECTRO SERVICIOS DEMO S.R.L. (id 1) por la reparación del tablero eléctrico, asignando el artículo ART-4410. El comprobante ahora se encuentra en estado 'cargada'.
+[decidir 5/6] responder — razón: La carga de la factura ya fue confirmada exitosamente con el artículo correspondiente tras la aprobación humana.
+[responder] Se confirmó con éxito la carga de la factura de ELECTRO SERVICIOS DEMO S.R.L. (ID 1) por $ 101.640,00 con el artículo del ERP ART-4410.
 WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
 
 > python -m src.agente.chat --thread conv-3 '¿Con qué artículo quedó cargada y quién figura en la auditoría?'
 (modelo: gemini-3.5-flash-lite)
 [usuario ana.perez / analista] ¿Con qué artículo quedó cargada y quién figura en la auditoría?
-[decidir 1/6] herramienta consultar_comprobante {"comprobante_id": 1}
-    razón: Consulto nuevamente el comprobante id 1 para ver el historial de auditoría y confirmar el artículo asignado tras la carga.
-[ejecutar_herramienta] consultar_comprobante → ok: {"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobante": "01", "punto_venta": 3, "numero": 4521, "fecha_emision":…
-[decidir 2/6] responder — razón: Ya tengo la información completa del comprobante id 1 tras consultar el ERP, por lo que puedo responder a la pregunta del usuario sobre el artículo y la auditoría.
-[responder] La factura quedó cargada con el artículo ART-4410. En el registro de auditoría figura la acción 'confirmar_carga' realizada por el usuario ana.perez.
+[decidir 1/6] herramienta consultar_auditoria {"comprobante_id": 1}
+    razón: Consultar la auditoría del comprobante ID 1 para verificar quién figura en el historial tras la confirmación de la carga.
+[ejecutar_herramienta] consultar_auditoria → ok: {"comprobante_id": 1, "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "estado": "cargada", "eventos": [{"fecha_hora": "2026-11-30T18:57:43", "usuario": "ana.pe…
+[decidir 2/6] responder — razón: Ya tengo la información del artículo y de la auditoría para responder al usuario.
+[responder] La factura quedó cargada con el artículo ART-4410. En la auditoría figura el evento de confirmar_carga realizado por ana.perez el 2026-11-30 a las 18:57:43 con el artículo ART-4410.
 WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
 
 ===== Conversación 4: Acción rechazada =====
@@ -88,15 +88,15 @@ WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-l
     razón: Buscar el comprobante de REDES DEMO para obtener su id y verificar su estado antes de anularlo.
 [ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 6, "cuit": "30-33333333-9", "razon_social": "REDES DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 1, "numero": 3310, "total": 60500.0, "estado": "…
 [decidir 2/6] herramienta consultar_comprobante {"comprobante_id": 6}
-    razón: Consultar el comprobante id 6 para verificar sus detalles antes de anularlo.
+    razón: Antes de anular el comprobante, debo consultarlo para verificar que es el correcto según las reglas.
 [ejecutar_herramienta] consultar_comprobante → ok: {"id": 6, "cuit": "30-33333333-9", "razon_social": "REDES DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 1, "numero": 3310, "fecha_emision": "2026-11-02",…
 [decidir 3/6] herramienta anular_comprobante {"comprobante_id": 6, "motivo": "El importe estaba mal.", "usuario": "ana.perez"}
-    razón: Se verificó el comprobante id 6 y su estado es cargada, por lo que procede su anulación con el motivo indicado por el usuario.
+    razón: Anular el comprobante id 6 por error en el importe según la solicitud del usuario.
 [pedir_aprobacion] PAUSA: el grafo espera una decisión humana (interrupt)
     acción:     anular_comprobante
     parámetros: {"comprobante_id": 6, "motivo": "El importe estaba mal.", "usuario": "ana.perez"}
     resumen:    Anular el comprobante 6: REDES DEMO S.A. (CUIT 30-33333333-9), tipo 01 00001-00003310, total $ 60.500,00, estado cargada. Motivo: El importe estaba mal.
-    por qué:    Se verificó el comprobante id 6 y su estado es cargada, por lo que procede su anulación con el motivo indicado por el usuario.
+    por qué:    Anular el comprobante id 6 por error en el importe según la solicitud del usuario.
 
 (thread conv-4 pausado en ['pedir_aprobacion']; retomalo con --aprobar o --rechazar)
 WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
@@ -114,15 +114,15 @@ WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-l
 (modelo: gemini-3.5-flash-lite)
 [usuario ana.perez / analista] Para cada comprobante pendiente de carga, decime qué artículo del ERP le corresponde y quién lo autoriza.
 [decidir 1/3] herramienta buscar_comprobantes {"estado": "pendiente_carga"}
-    razón: Busco los comprobantes pendientes de carga en el ERP para conocer sus proveedores y totales.
+    razón: Busco los comprobantes en estado pendiente de carga para identificar los proveedores y luego consultar sus artículos y autorizaciones.
 [ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 2, "cuit": "27-77777777-2", "razon_social": "HONORARIOS DEMO CONSULTORA", "tipo_comprobante": "11", "punto_venta": 1, "numero": 217, "total": 45000.0, "…
-[decidir 2/3] herramienta buscar_documentos {"pregunta": "Equivalencia de articulos y matriz de autorizacion para CUIT 27-77777777-2 y CUIT 30-55555555-1"}
-    razón: Buscar en los documentos internos las equivalencias de proveedores a artículos y la matriz de autorización para los CUITs pendientes.
+[decidir 2/3] herramienta buscar_documentos {"pregunta": "equivalencias y autorizacion para CUIT 27-77777777-2 y CUIT 30-55555555-1"}
+    razón: Busco las equivalencias de artículos y reglas de autorización para los CUITs de los comprobantes pendientes.
 [ejecutar_herramienta] buscar_documentos → ok: [{"fragmento_id": "equivalencias_proveedores#04", "seccion": "Servicios profesionales", "texto": "| CUIT | Razón social | Qué factura | Artículo del ERP |\n| 27…
-[decidir 3/3] herramienta buscar_documentos {"pregunta": "Matriz de autorizacion para CUIT 27-77777777-2 y CUIT 30-55555555-1"}
-    razón: Buscar la matriz de autorizacion para identificar quien autoriza las facturas de HONORARIOS DEMO CONSULTORA y TELCO DEMO S.A.
-[ejecutar_herramienta] buscar_documentos → ok: [{"fragmento_id": "equivalencias_proveedores#04", "seccion": "Servicios profesionales", "texto": "| CUIT | Razón social | Qué factura | Artículo del ERP |\n| 27…
+[decidir 3/3] herramienta buscar_documentos {"pregunta": "matriz de autorizacion montos umbrales quien autoriza"}
+    razón: Buscar la matriz de autorización para saber quién autoriza cada comprobante pendiente.
+[ejecutar_herramienta] buscar_documentos → ok: [{"fragmento_id": "matriz_autorizacion#03", "seccion": "Umbrales de autorización", "texto": "| Importe total de la factura | Quién autoriza | Cómo queda registr…
 [decidir] LÍMITE: ya se usaron 3 de 3 pasos, no se llama al modelo
-[responder] Llegué al máximo de 3 pasos sin terminar de resolver la consulta, así que me detengo acá. No ejecuté ninguna acción sobre el ERP. Alcancé a hacer: buscar_comprobantes {"estado": "pendiente_carga"}; buscar_documentos {"pregunta": "Equivalencia de articulos y matriz de autorizacion para CUIT 27-77777777-2 y CUIT 30-55555555-1"}; buscar_documentos {"pregunta": "Matriz de autorizacion para CUIT 27-77777777-2 y CUIT 30-55555555-1"}. Dividí la consulta en partes más chicas o derivala a un analista.
+[responder] Llegué al máximo de 3 pasos sin terminar de resolver la consulta, así que me detengo acá. No ejecuté ninguna acción sobre el ERP. Alcancé a hacer: buscar_comprobantes {"estado": "pendiente_carga"}; buscar_documentos {"pregunta": "equivalencias y autorizacion para CUIT 27-77777777-2 y CUIT 30-55555555-1"}; buscar_documentos {"pregunta": "matriz de autorizacion montos umbrales quien autoriza"}. Dividí la consulta en partes más chicas o derivala a un analista.
 WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
 
