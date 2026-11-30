@@ -1,13 +1,13 @@
-tests/test_agente.py::test_solo_consulta_no_pide_aprobacion PASSED
-tests/test_agente.py::test_la_escritura_pausa_antes_de_ejecutar_y_muestra_parametros PASSED
-tests/test_agente.py::test_aprobada_ejecuta_la_escritura PASSED
-tests/test_agente.py::test_rechazada_no_ejecuta_y_lo_informa PASSED
-tests/test_agente.py::test_el_usuario_lo_pone_la_sesion_no_el_modelo PASSED
-tests/test_agente.py::test_el_bucle_termina_al_llegar_al_maximo_de_pasos PASSED
-tests/test_agente.py::test_cada_turno_reinicia_los_pasos_y_conserva_el_historial PASSED
-tests/test_agente.py::test_herramienta_fuera_del_catalogo_se_reintenta PASSED
-tests/test_agente.py::test_la_aprobacion_se_retoma_desde_otro_proceso_con_el_mismo_thread PASSED
-tests/test_agente.py::test_el_erp_rechaza_confirmar_una_factura_bloqueada PASSED
-tests/test_agente.py::test_la_auditoria_no_se_puede_modificar PASSED
-tests/test_agente.py::test_servidor_mcp_lista_las_herramientas_y_llama_una PASSED
-============================== 12 passed in 3.11s ==============================
+tests/test_agente.py::test_solo_consulta_no_pide_aprobacion PASSED       [  8%]
+tests/test_agente.py::test_la_escritura_pausa_antes_de_ejecutar_y_muestra_parametros PASSED [ 16%]
+tests/test_agente.py::test_aprobada_ejecuta_la_escritura PASSED          [ 25%]
+tests/test_agente.py::test_rechazada_no_ejecuta_y_lo_informa PASSED      [ 33%]
+tests/test_agente.py::test_el_usuario_lo_pone_la_sesion_no_el_modelo PASSED [ 41%]
+tests/test_agente.py::test_el_bucle_termina_al_llegar_al_maximo_de_pasos PASSED [ 50%]
+tests/test_agente.py::test_cada_turno_reinicia_los_pasos_y_conserva_el_historial PASSED [ 58%]
+tests/test_agente.py::test_herramienta_fuera_del_catalogo_se_reintenta PASSED [ 66%]
+tests/test_agente.py::test_la_aprobacion_se_retoma_desde_otro_proceso_con_el_mismo_thread PASSED [ 75%]
+tests/test_agente.py::test_el_erp_rechaza_confirmar_una_factura_bloqueada PASSED [ 83%]
+tests/test_agente.py::test_la_auditoria_no_se_puede_modificar PASSED     [ 91%]
+tests/test_agente.py::test_servidor_mcp_lista_las_herramientas_y_llama_una PASSED [100%]
+============================= 12 passed in 8.26s ==============================

@@ -14,7 +14,7 @@ Sistema de carga asistida de facturas de proveedores del curso Forward Deployed 
 Un analista revisa siempre el borrador. Desde la PE4 el agente sí escribe en el ERP (simulado), pero solo lo que una persona aprueba. Todos
 los datos del repositorio son ficticios.
 
-**Evidencia:** las salidas reales de terminal están en este README: [PE3](#evidencia-pe3--salidas-reales),
+**Evidencia:** las salidas reales de terminal están en este README: [PE4](#evidencia-pe4--salidas-reales), [PE3](#evidencia-pe3--salidas-reales),
 [PE2](#evidencia-pe2--salidas-reales) y [contratos en código literal](#contratos-código-literal).
 Las salidas completas están en `resultados/`.
 
@@ -132,7 +132,8 @@ no recuperado, o un código que no figura en lo citado, es un error de validaci�
 
 ## Agente (PE4)
 
-Entregable: `FDE_PE4_Apellido_Nombre.pdf` (lo arma `src/pdf_pe4.py` con lo que hay en `resultados/`).
+Entregable: `FDE_PE4_Munoz_Julian.pdf`. Lo arma `src/pdf_pe4.py` con lo que hay en `resultados/` y no
+se sube al repositorio: la evidencia está en [Evidencia PE4](#evidencia-pe4--salidas-reales).
 
 ```powershell
 # ERP simulado (SQLite, datos ficticios): crea datos/erp.sqlite
@@ -157,7 +158,7 @@ Entregable: `FDE_PE4_Apellido_Nombre.pdf` (lo arma `src/pdf_pe4.py` con lo que h
 .\.venv\Scripts\python.exe -m src.agente.grafo --mermaid
 
 # PDF de la entrega (usa la corrida real si existe; si no, la sin API)
-.\.venv\Scripts\python.exe -m src.pdf_pe4 --autor "Apellido Nombre"
+.\.venv\Scripts\python.exe -m src.pdf_pe4 --autor "Munoz Julian" --salida ..\PE4\FDE_PE4_Munoz_Julian.pdf
 ```
 
 | Archivo | Qué hace |
@@ -178,11 +179,305 @@ que el modelo la pida; `ejecutar_herramienta` además verifica que se ejecuten e
 aprobados, y el `usuario` de la operación lo pone la sesión, no el modelo. **Límite:** `--max-pasos` o
 `AGENTE_MAX_PASOS` (6 por defecto); al llegar, no se llama al modelo y se responde con lo que se alcanzó a hacer.
 
-**Modo sin API.** `resultados/agente_conversaciones_sin_api.txt` se generó sin clave: las decisiones del
-nodo `decidir` salen de `datos/guion_demo.json` (y pasan por la misma validación) y `buscar_documentos`
-usa solo BM25. El grafo, el `interrupt`, el checkpointer, el servidor MCP, el ERP y los resultados de las
-herramientas son reales. Con `GEMINI_API_KEY` y la ingesta del RAG hecha, `python -m src.agente.demo`
-corre lo mismo con el modelo y guarda `resultados/agente_conversaciones.txt`.
+**La evidencia es la corrida real** (`resultados/agente_conversaciones.txt`, modelo
+`gemini-3.5-flash-lite`): el modelo decide cada paso. **Modo sin API**, solo como alternativa para correrlo
+sin clave: `resultados/agente_conversaciones_sin_api.txt` tiene las decisiones y las respuestas **escritas de
+antemano** en `datos/guion_demo.json`, y `buscar_documentos` usa solo BM25. Ahí son reales el grafo, el
+`interrupt`, el checkpointer, el servidor MCP y el ERP, pero no las decisiones del agente: no es evidencia.
+
+## Evidencia PE4 — salidas reales
+
+Corrida del 30/11/2026: el agente decide con `gemini-3.5-flash-lite` y `buscar_documentos` usa la búsqueda
+híbrida de la PE3 (`gemini-embedding-2`). Usuario `ana.perez` (analista); aprueba o rechaza `marta.gomez`.
+Archivos completos en `resultados/`.
+
+### Grafo exportado en Mermaid (`resultados/grafo_agente.mmd`)
+
+Exportado con `python -m src.agente.grafo --mermaid` (`get_graph().draw_mermaid()`). La arista
+`ejecutar_herramienta → decidir` es el bucle; las punteadas son condicionales.
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	decidir(decidir)
+	ejecutar_herramienta(ejecutar_herramienta)
+	pedir_aprobacion(pedir_aprobacion)
+	responder(responder)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> decidir;
+	decidir -. &nbsp;lectura&nbsp; .-> ejecutar_herramienta;
+	decidir -. &nbsp;escritura&nbsp; .-> pedir_aprobacion;
+	decidir -. &nbsp;fin / límite / error&nbsp; .-> responder;
+	ejecutar_herramienta --> decidir;
+	pedir_aprobacion -. &nbsp;aprobada&nbsp; .-> ejecutar_herramienta;
+	pedir_aprobacion -. &nbsp;rechazada&nbsp; .-> responder;
+	responder --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+```
+
+### Servidor MCP: el script cliente lista las herramientas y llama a una (`resultados/mcp_cliente.txt`)
+
+```text
+> python -m src.mcp_erp.cliente
+== 4 herramientas en el servidor erp-agrodemo ==
+
+- buscar_comprobantes(cuit: string pattern=^\d{2}-\d{8}-\d$ | null = None, estado: enum[pendiente_carga, bloqueada, aprobada, cargada, anulada] | null = None, limite: integer minimum=1 maximum=50 = 10)
+    LECTURA. Lista comprobantes de proveedores del ERP con su estado actual.
+
+    Usar para preguntas como "¿qué facturas están pendientes de carga?" o "¿qué tiene cargado
+    el proveedor con CUIT X?", y para encontrar el `id` de un comprobante antes de consultarlo o
+    modificarlo. Estados: pendiente_carga, bloqueada (más de $ 500.000, espera a Gerencia),
+    aprobada, cargada, anulada. Devuelve id, CUIT, razón social, tipo, punto de venta, número,
+    total y estado. No devuelve el artículo ni la auditoría: para eso, consultar_comprobante.
+- consultar_comprobante(comprobante_id: integer minimum=1)
+    LECTURA. Devuelve el detalle completo de UN comprobante por su id: proveedor, producto o
+    servicio facturado, total, vencimiento, artículo del ERP, estado, si requiere aprobación de
+    Gerencia y su historial de auditoría.
+
+    Usar antes de confirmar o anular un comprobante, para verificar que es el correcto. Si no se
+    conoce el id, buscarlo primero con buscar_comprobantes.
+- confirmar_carga(comprobante_id: integer minimum=1, articulo_erp: string pattern=^ART-\d{4}$, usuario: string pattern=^[a-z][a-z0-9._]{2,29}$)
+    ESCRITURA (requiere aprobación humana). Confirma la carga de un comprobante pendiente con
+    su artículo del ERP. Pasa a estado `cargada` y queda habilitado para el próximo pago.
+
+    Solo para comprobantes en estado pendiente_carga o aprobada. El ERP rechaza uno bloqueado
+    (más de $ 500.000 sin aprobación de Gerencia). El artículo tiene que salir de la tabla de
+    equivalencias (buscar_documentos), nunca deducirse. Finalizar la carga no tiene vuelta atrás.
+- anular_comprobante(comprobante_id: integer minimum=1, motivo: string minLength=10 maxLength=300, usuario: string pattern=^[a-z][a-z0-9._]{2,29}$)
+    ESCRITURA (requiere aprobación humana). Anula un comprobante ya cargado para que no salga
+    el pago (procedimiento ante un error detectado después de finalizar la carga).
+
+    Solo para comprobantes en estado `cargada`. No borra nada: el comprobante queda `anulada` y
+    el motivo en auditoría. Para corregir datos, después se vuelve a cargar la factura correcta.
+
+== Llamada: buscar_comprobantes({"estado": "pendiente_carga"}) ==
+ok=True
+[
+  {
+    "id": 1,
+    "cuit": "30-88888888-4",
+    "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.",
+    "tipo_comprobante": "01",
+    "punto_venta": 3,
+    "numero": 4521,
+    "total": 101640.0,
+    "estado": "pendiente_carga"
+  },
+  {
+    "id": 2,
+    "cuit": "27-77777777-2",
+    "razon_social": "HONORARIOS DEMO CONSULTORA",
+    "tipo_comprobante": "11",
+    "punto_venta": 1,
+    "numero": 217,
+    "total": 45000.0,
+    "estado": "pendiente_carga"
+  },
+  {
+    "id": 5,
+    "cuit": "30-55555555-1",
+    "razon_social": "TELCO DEMO S.A.",
+    "tipo_comprobante": "01",
+    "punto_venta": 2,
+    "numero": 77801,
+    "total": 89540.0,
+    "estado": "pendiente_carga"
+  }
+]
+
+> python -m src.mcp_erp.cliente --herramienta confirmar_carga --argumentos '{"comprobante_id": 4, "articulo_erp": "ART-4401", "usuario": "ana.perez"}'
+== Llamada: confirmar_carga({"comprobante_id": 4, "articulo_erp": "ART-4401", "usuario": "ana.perez"}) ==
+ok=False
+"Error executing tool confirmar_carga: El comprobante 4 está bloqueado: supera $ 500.000 y Gerencia todavía no lo aprobó."
+```
+
+### Las 5 conversaciones con su traza de pasos (`resultados/agente_conversaciones.txt`)
+
+| # | Caso | Qué se ve en la traza |
+|---|---|---|
+| 1 | Solo consulta (documentos) | `buscar_documentos` en la matriz y respuesta; no toca el ERP |
+| 2 | Solo consulta (ERP) | `buscar_comprobantes` y respuesta: el comprobante 4 está bloqueado |
+| 3 | Acción **aprobada** y **conversación retomada** | Propone `confirmar_carga` con ART-4410 y **pausa** (`interrupt`). Otro proceso lee el estado con `--estado`, un tercero aprueba con el mismo `thread_id` y se ejecuta; la pregunta de seguimiento usa el historial |
+| 4 | Acción **rechazada** | Propone `anular_comprobante`, pausa, se rechaza: no se ejecuta y se le informa al usuario |
+| 5 | Llega al **límite de pasos** | Con `--max-pasos 3` corta sin llamar al modelo, no escribe nada y dice qué alcanzó a hacer |
+
+Cada `>` es un proceso nuevo: entre una pausa y su reanudación lo único compartido es
+`datos/checkpoints.sqlite` y el `thread_id`.
+
+```text
+===== Conversación 1: Solo consulta (documentos) =====
+
+> python -m src.agente.chat --thread conv-1 '¿Quién tiene que autorizar una factura de $ 750.000 y qué pasa en el ERP mientras tanto?'
+(modelo: gemini-3.5-flash-lite)
+[usuario ana.perez / analista] ¿Quién tiene que autorizar una factura de $ 750.000 y qué pasa en el ERP mientras tanto?
+[decidir 1/6] herramienta buscar_documentos {"pregunta": "quien autoriza factura 750000 umbrales estado bloqueada"}
+    razón: Consulto la matriz de autorización y los umbrales para facturas superiores a 500000 pesos en los documentos internos.
+[ejecutar_herramienta] buscar_documentos → ok: [{"fragmento_id": "matriz_autorizacion#03", "seccion": "Umbrales de autorización", "texto": "| Importe total de la factura | Quién autoriza | Cómo queda registr…
+[decidir 2/6] responder — razón: Ya tengo la respuesta exacta sobre quién autoriza y el estado en el ERP según la matriz de autorización.
+[responder] Para una factura de $ 750.000 (superior a $ 500.000), la autorización debe realizarla Gerencia. En el ERP, la factura queda en estado 'bloqueada' hasta que Gerencia registre la aprobación, y el analista no puede finalizar su carga mientras permanezca bloqueada.
+WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
+
+===== Conversación 2: Solo consulta (ERP) =====
+
+> python -m src.agente.chat --thread conv-2 '¿Qué comprobantes de METALÚRGICA DEMO (CUIT 30-44444444-0) hay en el ERP y por qué no puedo cargarlos?'
+(modelo: gemini-3.5-flash-lite)
+[usuario ana.perez / analista] ¿Qué comprobantes de METALÚRGICA DEMO (CUIT 30-44444444-0) hay en el ERP y por qué no puedo cargarlos?
+[decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-44444444-0"}
+    razón: Busco los comprobantes del proveedor METALÚRGICA DEMO para ver su estado actual y entender por qué no se pueden cargar.
+[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 4, "cuit": "30-44444444-0", "razon_social": "METALÚRGICA DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 5, "numero": 1290, "total": 968000.0, "est…
+[decidir 2/6] responder — razón: El comprobante está bloqueado porque supera los $ 500.000 y requiere aprobación de Gerencia.
+[responder] El comprobante ID 4 de METALÚRGICA DEMO S.A. por un total de $ 968.000,00 se encuentra en estado 'bloqueada'. No se puede cargar porque supera el umbral de $ 500.000 y requiere la aprobación previa de Gerencia.
+WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
+
+===== Conversación 3: Acción aprobada, retomada en otro proceso con el mismo thread_id =====
+
+> python -m src.agente.chat --thread conv-3 'Confirmá la carga de la factura de ELECTRO SERVICIOS DEMO (CUIT 30-88888888-4) por la reparación del tablero.'
+(modelo: gemini-3.5-flash-lite)
+[usuario ana.perez / analista] Confirmá la carga de la factura de ELECTRO SERVICIOS DEMO (CUIT 30-88888888-4) por la reparación del tablero.
+[decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-88888888-4"}
+    razón: Busco los comprobantes del proveedor para encontrar el id de la factura de ELECTRO SERVICIOS DEMO.
+[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobante": "01", "punto_venta": 3, "numero": 4521, "total": 101640…
+[decidir 2/6] herramienta buscar_documentos {"pregunta": "Equivalencia proveedor ELECTRO SERVICIOS DEMO CUIT 30-88888888-4 artículo ERP"}
+    razón: Busco el artículo del ERP para el proveedor ELECTRO SERVICIOS DEMO en la tabla de equivalencias.
+[ejecutar_herramienta] buscar_documentos → ok: [{"fragmento_id": "equivalencias_proveedores#02", "seccion": "Proveedores de mantenimiento", "texto": "| CUIT | Razón social | Qué factura | Artículo del ERP |\…
+[decidir 3/6] herramienta consultar_comprobante {"comprobante_id": 1}
+    razón: Consulto el comprobante antes de confirmar la carga para verificar los datos y el id exacto.
+[ejecutar_herramienta] consultar_comprobante → ok: {"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobante": "01", "punto_venta": 3, "numero": 4521, "fecha_emision":…
+[decidir 4/6] herramienta confirmar_carga {"comprobante_id": 1, "articulo_erp": "ART-4410", "usuario": "ana.perez"}
+    razón: Se verificó el comprobante y la tabla de equivalencias para ELECTRO SERVICIOS DEMO por reparación de tableros corresponde al artículo ART-4410. Procedo a confirmar la carga.
+[pedir_aprobacion] PAUSA: el grafo espera una decisión humana (interrupt)
+    acción:     confirmar_carga
+    parámetros: {"comprobante_id": 1, "articulo_erp": "ART-4410", "usuario": "ana.perez"}
+    resumen:    Confirmar la carga del comprobante 1: ELECTRO SERVICIOS DEMO S.R.L. (CUIT 30-88888888-4), tipo 01 00003-00004521, total $ 101.640,00, estado pendiente_carga, con el artículo ART-4410.
+    por qué:    Se verificó el comprobante y la tabla de equivalencias para ELECTRO SERVICIOS DEMO por reparación de tableros corresponde al artículo ART-4410. Procedo a confirmar la carga.
+
+(thread conv-3 pausado en ['pedir_aprobacion']; retomalo con --aprobar o --rechazar)
+WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
+
+> python -m src.agente.chat --thread conv-3 --estado
+thread_id=conv-3  próximo nodo=['pedir_aprobacion']
+usuario={'id': 'ana.perez', 'rol': 'analista'}  pasos=4  pendiente_aprobacion=sí
+mensajes (8):
+  [usuario] Confirmá la carga de la factura de ELECTRO SERVICIOS DEMO (CUIT 30-88888888-4) por la reparación del tablero.
+  [agente] llamo a buscar_comprobantes {"cuit": "30-88888888-4"}
+  [herramienta buscar_comprobantes] [{"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comproban…
+  [agente] llamo a buscar_documentos {"pregunta": "Equivalencia proveedor ELECTRO SERVICIOS DEMO CUIT 30-88888888-4 artículo ERP"}
+  [herramienta buscar_documentos] [{"fragmento_id": "equivalencias_proveedores#02", "seccion": "Proveedores de mantenimiento", "texto"…
+  [agente] llamo a consultar_comprobante {"comprobante_id": 1}
+  [herramienta consultar_comprobante] {"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobant…
+  [agente] llamo a confirmar_carga {"comprobante_id": 1, "articulo_erp": "ART-4410", "usuario": "ana.perez"}
+
+> python -m src.agente.chat --thread conv-3 --aprobar --aprobador marta.gomez
+(modelo: gemini-3.5-flash-lite)
+(retomo el thread conv-3 con la decisión de marta.gomez)
+[pedir_aprobacion] marta.gomez APROBÓ confirmar_carga {"comprobante_id": 1, "articulo_erp": "ART-4410", "usuario": "ana.perez"}
+[ejecutar_herramienta] confirmar_carga → ok: {"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobante": "01", "punto_venta": 3, "numero": 4521, "fecha_emision":…
+[decidir 5/6] responder — razón: La carga de la factura de ELECTRO SERVICIOS DEMO (id 1) fue confirmada exitosamente con el artículo ART-4410 y ya se encuentra en estado cargada.
+[responder] Se confirmó con éxito la carga de la factura de ELECTRO SERVICIOS DEMO S.R.L. (id 1) por la reparación del tablero eléctrico, asignando el artículo ART-4410. El comprobante ahora se encuentra en estado 'cargada'.
+WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
+
+> python -m src.agente.chat --thread conv-3 '¿Con qué artículo quedó cargada y quién figura en la auditoría?'
+(modelo: gemini-3.5-flash-lite)
+[usuario ana.perez / analista] ¿Con qué artículo quedó cargada y quién figura en la auditoría?
+[decidir 1/6] herramienta consultar_comprobante {"comprobante_id": 1}
+    razón: Consulto nuevamente el comprobante id 1 para ver el historial de auditoría y confirmar el artículo asignado tras la carga.
+[ejecutar_herramienta] consultar_comprobante → ok: {"id": 1, "cuit": "30-88888888-4", "razon_social": "ELECTRO SERVICIOS DEMO S.R.L.", "tipo_comprobante": "01", "punto_venta": 3, "numero": 4521, "fecha_emision":…
+[decidir 2/6] responder — razón: Ya tengo la información completa del comprobante id 1 tras consultar el ERP, por lo que puedo responder a la pregunta del usuario sobre el artículo y la auditoría.
+[responder] La factura quedó cargada con el artículo ART-4410. En el registro de auditoría figura la acción 'confirmar_carga' realizada por el usuario ana.perez.
+WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
+
+===== Conversación 4: Acción rechazada =====
+
+> python -m src.agente.chat --thread conv-4 'Anulá el comprobante de REDES DEMO (CUIT 30-33333333-9) de noviembre: el importe estaba mal.'
+(modelo: gemini-3.5-flash-lite)
+[usuario ana.perez / analista] Anulá el comprobante de REDES DEMO (CUIT 30-33333333-9) de noviembre: el importe estaba mal.
+[decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-33333333-9"}
+    razón: Buscar el comprobante de REDES DEMO para obtener su id y verificar su estado antes de anularlo.
+[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 6, "cuit": "30-33333333-9", "razon_social": "REDES DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 1, "numero": 3310, "total": 60500.0, "estado": "…
+[decidir 2/6] herramienta consultar_comprobante {"comprobante_id": 6}
+    razón: Consultar el comprobante id 6 para verificar sus detalles antes de anularlo.
+[ejecutar_herramienta] consultar_comprobante → ok: {"id": 6, "cuit": "30-33333333-9", "razon_social": "REDES DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 1, "numero": 3310, "fecha_emision": "2026-11-02",…
+[decidir 3/6] herramienta anular_comprobante {"comprobante_id": 6, "motivo": "El importe estaba mal.", "usuario": "ana.perez"}
+    razón: Se verificó el comprobante id 6 y su estado es cargada, por lo que procede su anulación con el motivo indicado por el usuario.
+[pedir_aprobacion] PAUSA: el grafo espera una decisión humana (interrupt)
+    acción:     anular_comprobante
+    parámetros: {"comprobante_id": 6, "motivo": "El importe estaba mal.", "usuario": "ana.perez"}
+    resumen:    Anular el comprobante 6: REDES DEMO S.A. (CUIT 30-33333333-9), tipo 01 00001-00003310, total $ 60.500,00, estado cargada. Motivo: El importe estaba mal.
+    por qué:    Se verificó el comprobante id 6 y su estado es cargada, por lo que procede su anulación con el motivo indicado por el usuario.
+
+(thread conv-4 pausado en ['pedir_aprobacion']; retomalo con --aprobar o --rechazar)
+WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
+
+> python -m src.agente.chat --thread conv-4 --rechazar 'El importe coincide con el contrato: no hay que anularlo.' --aprobador marta.gomez
+(modelo: gemini-3.5-flash-lite)
+(retomo el thread conv-4 con la decisión de marta.gomez)
+[pedir_aprobacion] marta.gomez RECHAZÓ anular_comprobante {"comprobante_id": 6, "motivo": "El importe estaba mal.", "usuario": "ana.perez"}. Motivo del rechazo: El importe coincide con el contrato: no hay que anularlo.
+[responder] No ejecuté la acción porque marta.gomez la rechazó: El importe coincide con el contrato: no hay que anularlo. La acción propuesta era: Anular el comprobante 6: REDES DEMO S.A. (CUIT 30-33333333-9), tipo 01 00001-00003310, total $ 60.500,00, estado cargada. Motivo: El importe estaba mal. El ERP quedó sin cambios.
+WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
+
+===== Conversación 5: Llega al límite de pasos (--max-pasos 3) =====
+
+> python -m src.agente.chat --thread conv-5 --max-pasos 3 'Para cada comprobante pendiente de carga, decime qué artículo del ERP le corresponde y quién lo autoriza.'
+(modelo: gemini-3.5-flash-lite)
+[usuario ana.perez / analista] Para cada comprobante pendiente de carga, decime qué artículo del ERP le corresponde y quién lo autoriza.
+[decidir 1/3] herramienta buscar_comprobantes {"estado": "pendiente_carga"}
+    razón: Busco los comprobantes pendientes de carga en el ERP para conocer sus proveedores y totales.
+[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 2, "cuit": "27-77777777-2", "razon_social": "HONORARIOS DEMO CONSULTORA", "tipo_comprobante": "11", "punto_venta": 1, "numero": 217, "total": 45000.0, "…
+[decidir 2/3] herramienta buscar_documentos {"pregunta": "Equivalencia de articulos y matriz de autorizacion para CUIT 27-77777777-2 y CUIT 30-55555555-1"}
+    razón: Buscar en los documentos internos las equivalencias de proveedores a artículos y la matriz de autorización para los CUITs pendientes.
+[ejecutar_herramienta] buscar_documentos → ok: [{"fragmento_id": "equivalencias_proveedores#04", "seccion": "Servicios profesionales", "texto": "| CUIT | Razón social | Qué factura | Artículo del ERP |\n| 27…
+[decidir 3/3] herramienta buscar_documentos {"pregunta": "Matriz de autorizacion para CUIT 27-77777777-2 y CUIT 30-55555555-1"}
+    razón: Buscar la matriz de autorizacion para identificar quien autoriza las facturas de HONORARIOS DEMO CONSULTORA y TELCO DEMO S.A.
+[ejecutar_herramienta] buscar_documentos → ok: [{"fragmento_id": "equivalencias_proveedores#04", "seccion": "Servicios profesionales", "texto": "| CUIT | Razón social | Qué factura | Artículo del ERP |\n| 27…
+[decidir] LÍMITE: ya se usaron 3 de 3 pasos, no se llama al modelo
+[responder] Llegué al máximo de 3 pasos sin terminar de resolver la consulta, así que me detengo acá. No ejecuté ninguna acción sobre el ERP. Alcancé a hacer: buscar_comprobantes {"estado": "pendiente_carga"}; buscar_documentos {"pregunta": "Equivalencia de articulos y matriz de autorizacion para CUIT 27-77777777-2 y CUIT 30-55555555-1"}; buscar_documentos {"pregunta": "Matriz de autorizacion para CUIT 27-77777777-2 y CUIT 30-55555555-1"}. Dividí la consulta en partes más chicas o derivala a un analista.
+WARNING motor: Sin ANTHROPIC_API_KEY: se usa solo el respaldo gemini-3.5-flash-lite
+```
+
+### Tests del agente (`resultados/tests_agente.txt`, sin API)
+
+```text
+tests/test_agente.py::test_solo_consulta_no_pide_aprobacion PASSED       [  8%]
+tests/test_agente.py::test_la_escritura_pausa_antes_de_ejecutar_y_muestra_parametros PASSED [ 16%]
+tests/test_agente.py::test_aprobada_ejecuta_la_escritura PASSED          [ 25%]
+tests/test_agente.py::test_rechazada_no_ejecuta_y_lo_informa PASSED      [ 33%]
+tests/test_agente.py::test_el_usuario_lo_pone_la_sesion_no_el_modelo PASSED [ 41%]
+tests/test_agente.py::test_el_bucle_termina_al_llegar_al_maximo_de_pasos PASSED [ 50%]
+tests/test_agente.py::test_cada_turno_reinicia_los_pasos_y_conserva_el_historial PASSED [ 58%]
+tests/test_agente.py::test_herramienta_fuera_del_catalogo_se_reintenta PASSED [ 66%]
+tests/test_agente.py::test_la_aprobacion_se_retoma_desde_otro_proceso_con_el_mismo_thread PASSED [ 75%]
+tests/test_agente.py::test_el_erp_rechaza_confirmar_una_factura_bloqueada PASSED [ 83%]
+tests/test_agente.py::test_la_auditoria_no_se_puede_modificar PASSED     [ 91%]
+tests/test_agente.py::test_servidor_mcp_lista_las_herramientas_y_llama_una PASSED [100%]
+============================= 12 passed in 8.26s ==============================
+```
+
+### Bitácora del asistente de código
+
+Se usaron dos sesiones de Claude Code: una en la nube que construyó el servidor MCP, el ERP y el agente, y
+otra local que revisó la entrega contra la consigna. Los prompts van como los escribí.
+
+1. **Construcción:** pegué la consigna completa de la PE4 y sus criterios de evaluación. Con eso el
+   asistente armó el ERP simulado, el servidor MCP `erp-agrodemo`, el script cliente, el grafo y los tests.
+2. **Revisión:** «teniendo en cuenta esta sesion continuan y revisa si estaba bien encaminada la entrega 4».
+3. **Revisión contra la consigna:** «Por las dudas te paso la consigna y los criterios a ver si vos ves algo a modificar».
+
+**Error del asistente detectado y corregido.** Sin clave de API en la nube, la primera sesión presentó como
+evidencia conversaciones **guionadas**: las decisiones del agente y hasta el texto de sus respuestas estaban
+escritas de antemano en `datos/guion_demo.json`. También escribió en la bitácora tres prompts que yo nunca
+había usado. Se detectó en la revisión, comparando con la devolución de la PE2 (una simulación no vale como
+evidencia principal). Corrección: las 5 conversaciones se corrieron con el modelo real (la traza de arriba),
+el modo sin API quedó como alternativa declarada y la bitácora se rehízo con los prompts reales.
+**Otro error, corregido en la misma sesión de construcción:** el formato de importe argentino se aplicaba a
+toda la frase del resumen de aprobación («ELECTRO SERVICIOS DEMO S,R,L,»); ahora `_pesos()` formatea solo el
+número y un test de regresión exige «S.R.L.» y «$ 101.640,00».
 
 ## Evidencia PE3 — salidas reales
 
