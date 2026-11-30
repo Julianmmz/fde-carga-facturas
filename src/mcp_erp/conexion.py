@@ -24,6 +24,17 @@ class HerramientaMCP:
     nombre: str
     descripcion: str
     parametros: dict  # JSON Schema de entrada, tal como lo publica el servidor
+    solo_lectura: bool  # True solo si el servidor lo declara (readOnlyHint=True)
+
+
+def es_solo_lectura(herramienta) -> bool:
+    """Falla cerrado: sin anotación, o con readOnlyHint distinto de True, cuenta como escritura.
+
+    readOnlyHint es una pista del servidor, no una garantía: se le cree porque el servidor es
+    nuestro. Con un servidor de terceros habría que mantener la lista de lecturas del lado del agente.
+    """
+    anotaciones = getattr(herramienta, "annotations", None)
+    return bool(anotaciones and anotaciones.readOnlyHint is True)
 
 
 @dataclass
@@ -46,7 +57,9 @@ async def _listar() -> list[HerramientaMCP]:
         async with ClientSession(lectura, escritura) as sesion:
             await sesion.initialize()
             respuesta = await sesion.list_tools()
-    return [HerramientaMCP(t.name, t.description or "", t.inputSchema) for t in respuesta.tools]
+    return [
+        HerramientaMCP(t.name, t.description or "", t.inputSchema, es_solo_lectura(t)) for t in respuesta.tools
+    ]
 
 
 async def _llamar(nombre: str, argumentos: dict) -> ResultadoMCP:

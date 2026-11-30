@@ -13,8 +13,6 @@ from typing import Protocol
 from src.agente.contratos import Resultado
 from src.mcp_erp import conexion
 
-# Acciones que cambian el sistema del cliente: el grafo pide aprobación humana antes de ejecutarlas.
-ESCRITURA = {"confirmar_carga", "anular_comprobante"}
 # Parámetros que no elige el modelo: los completa el agente con datos de la sesión.
 INYECTADOS = {"usuario"}
 MAX_CARACTERES = 3000  # resultado de una herramienta que vuelve al prompt
@@ -25,10 +23,14 @@ class Herramienta:
     nombre: str
     descripcion: str
     parametros: dict
+    # Por defecto, escritura: una herramienta que no se declara de solo lectura pide aprobación.
+    # Antes había una lista ESCRITURA escrita a mano acá: una escritura nueva en el servidor que
+    # nadie sumara a esa lista se ejecutaba sin aprobación humana.
+    solo_lectura: bool = False
 
     @property
     def escritura(self) -> bool:
-        return self.nombre in ESCRITURA
+        return not self.solo_lectura
 
 
 class Herramientas(Protocol):
@@ -51,6 +53,7 @@ BUSCAR_DOCUMENTOS = Herramienta(
         "properties": {"pregunta": {"type": "string", "minLength": 5, "description": "Qué buscar, en lenguaje natural, con CUIT o códigos si los hay."}},
         "required": ["pregunta"],
     },
+    solo_lectura=True,
 )
 
 
@@ -70,7 +73,7 @@ class HerramientasReales:
         self._sin_api = sin_api
         self._coleccion = None
         self._catalogo = [BUSCAR_DOCUMENTOS] + [
-            Herramienta(h.nombre, h.descripcion, _sin_inyectados(h.parametros))
+            Herramienta(h.nombre, h.descripcion, _sin_inyectados(h.parametros), h.solo_lectura)
             for h in conexion.listar_herramientas()
         ]
 

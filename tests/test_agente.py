@@ -46,9 +46,12 @@ class HerramientasERP:
     def __init__(self):
         self.ejecutadas = []
 
+    LECTURAS = ("buscar_comprobantes", "consultar_comprobante", "consultar_auditoria")
+    ESCRITURAS = ("confirmar_carga", "anular_comprobante")
+
     def catalogo(self):
         return [BUSCAR_DOCUMENTOS] + [
-            Herramienta(n, n, {}) for n in ("buscar_comprobantes", "consultar_comprobante", "confirmar_carga", "anular_comprobante")
+            Herramienta(n, n, {}, solo_lectura=n in self.LECTURAS) for n in self.LECTURAS + self.ESCRITURAS
         ]
 
     def ejecutar(self, nombre, argumentos, usuario):
@@ -189,11 +192,77 @@ def test_servidor_mcp_lista_las_herramientas_y_llama_una():
     from src.mcp_erp.conexion import listar_herramientas, llamar_herramienta
 
     herramientas = {h.nombre: h for h in listar_herramientas()}
-    assert set(herramientas) == {"buscar_comprobantes", "consultar_comprobante", "confirmar_carga", "anular_comprobante"}
+    assert set(herramientas) == {
+        "buscar_comprobantes", "consultar_comprobante", "consultar_auditoria", "confirmar_carga", "anular_comprobante",
+    }
     for h in herramientas.values():
         assert h.descripcion.startswith(("LECTURA", "ESCRITURA"))
+    assert {n for n, h in herramientas.items() if not h.solo_lectura} == {"confirmar_carga", "anular_comprobante"}
+    auditoria = llamar_herramienta("consultar_auditoria", {"comprobante_id": 6})
+    assert auditoria.ok and auditoria.contenido["eventos"][0]["usuario"] == "ana.perez"
     assert herramientas["confirmar_carga"].parametros["properties"]["articulo_erp"]["pattern"] == r"^ART-\d{4}$"
     resultado = llamar_herramienta("buscar_comprobantes", {"estado": "bloqueada"})
     assert resultado.ok and [c["id"] for c in resultado.contenido] == [4]
     error = llamar_herramienta("confirmar_carga", {"comprobante_id": 4, "articulo_erp": "ART-4401", "usuario": "ana.perez"})
     assert not error.ok and "bloqueado" in error.contenido
+
+
+# --- Auditoría (consultar_auditoria) ---
+
+def test_consultar_auditoria_dice_quien_hizo_que_y_cuando():
+    assert sistema.consultar_auditoria(6)["eventos"] == [{
+        "fecha_hora": "2026-11-03T09:40:00", "usuario": "ana.perez",
+        "accion": "confirmar_carga", "detalle": "artículo ART-7150",
+    }]
+    assert sistema.consultar_auditoria(1)["eventos"] == []  # pendiente: nadie hizo nada todavía
+    sistema.confirmar_carga(1, "ART-4410", "ana.perez")
+    eventos = sistema.consultar_auditoria(1)["eventos"]
+    assert [(e["usuario"], e["accion"]) for e in eventos] == [("ana.perez", "confirmar_carga")]
+    with pytest.raises(sistema.ErrorERP, match="No existe"):
+        sistema.consultar_auditoria(99)
+
+
+def test_todo_comprobante_cargado_tiene_su_auditoria():
+    """Los datos iniciales cumplen la regla del ERP: toda escritura queda auditada."""
+    for comprobante in sistema.buscar_comprobantes(estado=sistema.Estado.CARGADA, limite=50):
+        assert sistema.consultar_auditoria(comprobante["id"])["eventos"]
+
+
+# --- Una escritura nueva no puede saltearse la aprobación ---
+
+def test_toda_herramienta_del_servidor_declara_si_es_de_lectura():
+    """Si alguien agrega una herramienta sin anotación, o con una descripción que no coincide, falla."""
+    import asyncio
+
+    from src.mcp_erp.servidor import mcp
+
+    for t in asyncio.run(mcp.list_tools()):
+        assert t.annotations is not None and t.annotations.readOnlyHint is not None, (
+            f"{t.name} no declara readOnlyHint: el agente la va a tratar como escritura"
+        )
+        assert t.description.startswith("LECTURA" if t.annotations.readOnlyHint else "ESCRITURA"), t.name
+
+
+def test_una_herramienta_sin_anotacion_cuenta_como_escritura():
+    from mcp.types import Tool, ToolAnnotations
+
+    from src.mcp_erp.conexion import es_solo_lectura
+
+    esquema = {"type": "object", "properties": {}}
+    assert not es_solo_lectura(Tool(name="nueva", inputSchema=esquema))
+    assert not es_solo_lectura(Tool(name="nueva", inputSchema=esquema, annotations=ToolAnnotations()))
+    assert es_solo_lectura(Tool(name="nueva", inputSchema=esquema, annotations=ToolAnnotations(readOnlyHint=True)))
+
+
+def test_una_escritura_nueva_sin_declarar_pide_aprobacion():
+    """El caso que motivó el cambio: una herramienta nueva que nadie clasificó no se ejecuta sola."""
+
+    class ConNueva(HerramientasERP):
+        def catalogo(self):
+            return super().catalogo() + [Herramienta("transferir_pago", "nueva, sin clasificar", {})]
+
+    herramientas = ConNueva()
+    grafo = construir_grafo(ModeloGuion(herramienta("transferir_pago", comprobante_id=1)), herramientas, InMemorySaver())
+    grafo.invoke(entrada_turno("Transferí el pago del comprobante 1", USUARIO), _config())
+    assert grafo.get_state(_config()).next == ("pedir_aprobacion",)
+    assert "transferir_pago" not in herramientas.ejecutadas

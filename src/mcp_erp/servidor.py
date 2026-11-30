@@ -1,4 +1,4 @@
-"""Servidor MCP del ERP simulado: 2 herramientas de lectura y 2 de escritura, con parámetros tipados.
+"""Servidor MCP del ERP simulado: 3 herramientas de lectura y 2 de escritura, con parámetros tipados.
 
 Las descripciones son lo que lee el modelo para elegir: dicen cuándo usar cada herramienta,
 cuándo NO, y qué devuelve. El contrato (nombres, parámetros y respuestas) es el que se mantiene
@@ -6,6 +6,10 @@ en la PE5, cuando src/erp/sistema.py se reemplace por la integración con el sis
 
 Las herramientas de escritura no piden permiso: eso lo hace el agente (interrupt de LangGraph)
 antes de llamarlas. El servidor sí aplica las reglas del ERP y deja todo en auditoría.
+
+Cada herramienta declara si es de solo lectura (readOnlyHint) y el agente pide aprobación para
+toda la que no lo declare. Antes la lista de escrituras vivía a mano en el agente: una escritura
+nueva que alguien olvidara agregar ahí se ejecutaba sin pasar por una persona.
 
 Uso: python -m src.mcp_erp.servidor   (transporte stdio; lo lanza el cliente o el agente)
 """
@@ -16,6 +20,7 @@ from typing import Annotated
 
 from mcp.server.fastmcp import FastMCP
 from mcp.server.fastmcp.exceptions import ToolError
+from mcp.types import ToolAnnotations
 from pydantic import Field
 
 from src.erp import sistema
@@ -33,6 +38,10 @@ mcp = FastMCP(
 ComprobanteId = Annotated[int, Field(ge=1, description="Id interno del comprobante en el ERP (columna `id`).")]
 Usuario = Annotated[str, Field(pattern=r"^[a-z][a-z0-9._]{2,29}$", description="Usuario del ERP que hace la operación.")]
 
+LECTURA = ToolAnnotations(readOnlyHint=True)
+# Las dos escrituras del ERP no tienen vuelta atrás: confirmar habilita el pago, anular lo frena.
+ESCRITURA = ToolAnnotations(readOnlyHint=False, destructiveHint=True, idempotentHint=False)
+
 
 def _ejecutar(funcion, *args):
     try:
@@ -42,7 +51,7 @@ def _ejecutar(funcion, *args):
         raise ToolError(str(exc)) from exc
 
 
-@mcp.tool()
+@mcp.tool(annotations=LECTURA)
 def buscar_comprobantes(
     cuit: Annotated[str | None, Field(pattern=r"^\d{2}-\d{8}-\d$", description="CUIT del proveedor, NN-NNNNNNNN-N. Omitir para todos.")] = None,
     estado: Annotated[Estado | None, Field(description="Filtrar por estado. Omitir para todos.")] = None,
@@ -54,12 +63,14 @@ def buscar_comprobantes(
     el proveedor con CUIT X?", y para encontrar el `id` de un comprobante antes de consultarlo o
     modificarlo. Estados: pendiente_carga, bloqueada (más de $ 500.000, espera a Gerencia),
     aprobada, cargada, anulada. Devuelve id, CUIT, razón social, tipo, punto de venta, número,
-    total y estado. No devuelve el artículo ni la auditoría: para eso, consultar_comprobante.
+    total y estado. No devuelve el artículo: para eso, consultar_comprobante. Tampoco dice quién
+    cargó o anuló cada comprobante, ni filtra por usuario: "cargada" no dice por quién. Para eso,
+    consultar_auditoria con el id de cada comprobante.
     """
     return _ejecutar(sistema.buscar_comprobantes, cuit, estado, limite)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LECTURA)
 def consultar_comprobante(comprobante_id: ComprobanteId) -> dict:
     """LECTURA. Devuelve el detalle completo de UN comprobante por su id: proveedor, producto o
     servicio facturado, total, vencimiento, artículo del ERP, estado, si requiere aprobación de
@@ -71,7 +82,21 @@ def consultar_comprobante(comprobante_id: ComprobanteId) -> dict:
     return _ejecutar(sistema.consultar_comprobante, comprobante_id)
 
 
-@mcp.tool()
+@mcp.tool(annotations=LECTURA)
+def consultar_auditoria(comprobante_id: ComprobanteId) -> dict:
+    """LECTURA. Devuelve el historial de auditoría de UN comprobante por su id: cada operación con
+    fecha y hora, usuario, acción (confirmar_carga, anular_comprobante) y detalle, en orden.
+
+    Usar cuando la pregunta es quién hizo algo, cuándo o qué pasó con el comprobante. Para los
+    datos de la factura (total, vencimiento, artículo) o para verificarla antes de confirmarla o
+    anularla, usar consultar_comprobante. Si no se conoce el id, buscarlo con buscar_comprobantes.
+    Trabaja de a UN comprobante y no busca por usuario: para "¿qué cargó tal usuario?", listar con
+    buscar_comprobantes y consultar la auditoría de cada id antes de responder.
+    """
+    return _ejecutar(sistema.consultar_auditoria, comprobante_id)
+
+
+@mcp.tool(annotations=ESCRITURA)
 def confirmar_carga(
     comprobante_id: ComprobanteId,
     articulo_erp: Annotated[str, Field(pattern=r"^ART-\d{4}$", description="Artículo del ERP, formato ART-NNNN. Sale de la tabla de equivalencias de proveedores.")],
@@ -87,7 +112,7 @@ def confirmar_carga(
     return _ejecutar(sistema.confirmar_carga, comprobante_id, articulo_erp, usuario)
 
 
-@mcp.tool()
+@mcp.tool(annotations=ESCRITURA)
 def anular_comprobante(
     comprobante_id: ComprobanteId,
     motivo: Annotated[str, Field(min_length=10, max_length=300, description="Por qué se anula; queda en auditoría.")],

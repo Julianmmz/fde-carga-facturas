@@ -2,6 +2,7 @@
 
 Uso: python -m src.mcp_erp.cliente
      python -m src.mcp_erp.cliente --herramienta consultar_comprobante --argumentos '{"comprobante_id": 4}'
+     --sin-listado   (solo la llamada)
 """
 
 from __future__ import annotations
@@ -42,12 +43,16 @@ def main() -> int:
     parser = argparse.ArgumentParser(description="Prueba el servidor MCP del ERP")
     parser.add_argument("--herramienta", default="buscar_comprobantes")
     parser.add_argument("--argumentos", default='{"estado": "pendiente_carga"}')
+    parser.add_argument("--sin-listado", action="store_true", help="solo llama, sin listar las herramientas")
     args = parser.parse_args()
 
-    herramientas = listar_herramientas()
-    print(f"== {len(herramientas)} herramientas en el servidor erp-agrodemo ==\n")
+    herramientas = [] if args.sin_listado else listar_herramientas()
+    if herramientas:
+        print(f"== {len(herramientas)} herramientas en el servidor erp-agrodemo ==\n")
     for h in herramientas:
-        print(f"- {firma(h)}")
+        # Sale de readOnlyHint: es lo que el agente usa para decidir si pide aprobación.
+        clase = "solo lectura" if h.solo_lectura else "ESCRITURA: el agente pide aprobación"
+        print(f"- {firma(h)}  [{clase}]")
         for linea in h.descripcion.splitlines():
             print(f"    {linea.strip()}" if linea.strip() else "")
     print(f"\n== Llamada: {args.herramienta}({args.argumentos}) ==")

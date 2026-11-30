@@ -87,6 +87,14 @@ COMPROBANTES = [
      "Internet de planta y oficina noviembre", 60500.00, "ART-7150", Estado.CARGADA),
 ]
 
+# Los comprobantes que arrancan cargados necesitan su fila de auditoría: sin ella, "¿quién cargó
+# el 6?" no tenía respuesta, aunque el ERP exige auditar toda escritura.
+AUDITORIA_INICIAL = [
+    # comprobante_id, fecha y hora, usuario, acción, detalle
+    (3, "2026-10-06T10:15:00", "luis.romero", "confirmar_carga", "artículo ART-2205"),
+    (6, "2026-11-03T09:40:00", "ana.perez", "confirmar_carga", "artículo ART-7150"),
+]
+
 
 def ruta_base() -> Path:
     return Path(os.environ.get("ERP_DB", RUTA_POR_DEFECTO))
@@ -104,6 +112,10 @@ def crear_base(ruta: Path | None = None) -> Path:
             " fecha_emision, vencimiento, producto_servicio, total, articulo_erp, estado)"
             " VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             [(*fila[:-1], fila[-1].value) for fila in COMPROBANTES],
+        )
+        con.executemany(
+            "INSERT INTO auditoria (comprobante_id, fecha_hora, usuario, accion, detalle) VALUES (?, ?, ?, ?, ?)",
+            AUDITORIA_INICIAL,
         )
     return ruta
 
@@ -151,17 +163,34 @@ def buscar_comprobantes(cuit: str | None = None, estado: Estado | None = None, l
     return [dict(f) for f in filas]
 
 
+def _auditoria(con: sqlite3.Connection, comprobante_id: int) -> list[dict]:
+    return [
+        dict(f) for f in con.execute(
+            "SELECT fecha_hora, usuario, accion, detalle FROM auditoria"
+            " WHERE comprobante_id = ? ORDER BY id", (comprobante_id,),
+        )
+    ]
+
+
 def consultar_comprobante(comprobante_id: int) -> dict:
     with closing(_conectar()) as con:
         comprobante = _comprobante(con, comprobante_id)
-        comprobante["auditoria"] = [
-            dict(f) for f in con.execute(
-                "SELECT fecha_hora, usuario, accion, detalle FROM auditoria"
-                " WHERE comprobante_id = ? ORDER BY id", (comprobante_id,),
-            )
-        ]
+        comprobante["auditoria"] = _auditoria(con, comprobante_id)
     comprobante["requiere_aprobacion_gerencia"] = comprobante["total"] > UMBRAL_GERENCIA
     return comprobante
+
+
+def consultar_auditoria(comprobante_id: int) -> dict:
+    """Quién hizo qué y cuándo sobre un comprobante, en orden. Sin los datos de la factura."""
+    with closing(_conectar()) as con:
+        comprobante = _comprobante(con, comprobante_id)
+        eventos = _auditoria(con, comprobante_id)
+    return {
+        "comprobante_id": comprobante_id,
+        "razon_social": comprobante["razon_social"],
+        "estado": comprobante["estado"],
+        "eventos": eventos,
+    }
 
 
 # --- Escritura ---
