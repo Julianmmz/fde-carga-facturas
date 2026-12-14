@@ -86,7 +86,7 @@ class ProcesadorAgente:
                     "Cuando un responsable la apruebe o la rechace, escribime de nuevo.")
         for paso in self.grafo.stream(entrada_turno(texto, usuario), config, stream_mode="updates"):
             for nodo, cambio in paso.items():
-                traza.extend(lineas(nodo, cambio, self.max_pasos))
+                traza.extend(lineas(nodo, cambio, self.max_pasos, largo=None))
         estado = self.grafo.get_state(config)
         if estado.next:
             pendiente = estado.values["pendiente_aprobacion"]

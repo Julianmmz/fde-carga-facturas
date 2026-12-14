@@ -162,8 +162,17 @@ def _cuit(cuit: str) -> str:
 
 
 def _mojibake(texto: str) -> str:
-    """Lo que pasa cuando un módulo grabó UTF-8 y otro lo leyó como Latin-1."""
-    return texto.encode("utf-8").decode("latin-1")
+    """Lo que pasa cuando un módulo grabó UTF-8 y otro lo leyó como Windows-1252 (la página de códigos
+    de un Tango sobre SQL Server en español): "METALÚRGICA" → "METALÃšRGICA". Los cinco bytes que
+    Windows-1252 no define pasan tal cual, como hace Windows."""
+    return "".join(_byte_cp1252(b) for b in texto.encode("utf-8"))
+
+
+def _byte_cp1252(b: int) -> str:
+    try:
+        return bytes([b]).decode("cp1252")
+    except UnicodeDecodeError:
+        return chr(b)
 
 
 def _sucio(c: dict) -> dict:

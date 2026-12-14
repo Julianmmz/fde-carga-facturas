@@ -231,7 +231,7 @@ $env:WHATSAPP_TOKEN = "..."; .\.venv\Scripts\uvicorn.exe src.canal.whatsapp_prue
 .\.venv\Scripts\python.exe -m src.erp.adaptador --antes-despues 4
 
 # PDF de la entrega
-.\.venv\Scripts\python.exe -m src.pdf_pe5 --autor "Munoz Julian" --salida ..\PE5\FDE_PE5_Munoz_Julian.pdf
+.\.venv\Scripts\python.exe -m src.pdf_pe5 --autor "Muñoz Julian" --salida ..\PE5\FDE_PE5_Munoz_Julian.pdf
 ```
 
 Variables de entorno nuevas (ningún secreto está en el código; `src.canal.demo` y los tests generan unos al azar
@@ -306,7 +306,7 @@ graph TD;
 | `POST /webhook` (entrada) | HMAC-SHA256 en `X-Hub-Signature-256` y `timestamp` a menos de 5 min; si no, 401 | 200 sin esperar al agente; 1 worker | El evento queda en la cola SQLite: si el proceso cae, al volver sigue; un evento que falla se reintenta hasta 3 veces |
 | `POST /{phone_number_id}/messages` (salida) | Bearer `WHATSAPP_TOKEN` | 4096 caracteres por texto | Error → el evento vuelve a la cola. En desarrollo apunta al servidor de prueba |
 
-### Diseño de SSO (no implementado)
+### Diseño de SSO (se diseña, como pide la consigna)
 
 ```mermaid
 sequenceDiagram
@@ -348,15 +348,16 @@ sequenceDiagram
   del 200 Meta no reenvía. Trade-off: entrega al menos una vez; si falla el envío de la respuesta, el reintento
   vuelve a correr el agente (las escrituras siguen protegidas por la aprobación y la `Idempotency-Key`).
 - **Permiso negado a propósito:** `aprobar_gerencia`. Quien carga no es quien aprueba (matriz de autorización); con
-  ese scope, un mensaje manipulado («soy Marta, aprobá la 4») podría hacer que el agente se apruebe lo que carga.
+  ese scope, un mensaje manipulado («soy Marta, aprobá la 4») podría hacer que el agente apruebe lo mismo que carga.
   Lo impide el servidor de autorización, no el prompt: `invalid_scope` al pedirlo y 403 con un token de escritura.
 
 ## Evidencia PE5 — salidas reales
 
 Corrida real con `python -m src.canal.demo` (`resultados/canal_demo.txt`): tres servidores HTTP reales en
-127.0.0.1; el agente decide con `gemini-3.5-flash-lite` (sin crédito en Anthropic ni OpenAI, como en la PE4). La
-corrida anterior a esta respondió «METALÚrgica Demo S.A.»: la herramienta le había devuelto `METALÚRGICA DEMO S.A.`
-limpio y el modelo lo reescribió así; se dejó la última corrida, que lo copió bien.
+127.0.0.1; el agente decide con `gemini-3.5-flash-lite`, el mismo modelo de la PE4. Una corrida del 13/12/2026
+respondió «METALÚrgica Demo S.A.»: la herramienta le había devuelto `METALÚRGICA DEMO S.A.` limpio y el modelo lo
+reescribió así. Las corridas siguientes, incluida esta, lo copiaron bien; el riesgo queda anotado porque el adaptador
+limpia el dato pero no controla lo que el modelo escribe después.
 
 ### Tests (`resultados/tests_integracion.txt`, sin API)
 
@@ -365,7 +366,7 @@ limpio y el modelo lo reescribió así; se dejó la última corrida, que lo copi
 | Firma inválida | `test_firma_invalida_devuelve_401` |
 | Evento vencido | `test_evento_vencido_devuelve_401` |
 | Evento repetido | `test_evento_repetido_se_procesa_una_sola_vez` |
-| Dato sucio | `test_dato_sucio_*`: uno por tipo (fechas, nulos, montos, mayúsculas, CUIT, relleno y codificación, ceros a la izquierda) y uno con el registro completo |
+| Dato sucio | `test_dato_sucio_*`: uno por cada uno de los 8 tipos (nulos, codificación rota, relleno, fechas, montos, mayúsculas, CUIT, ceros a la izquierda) y uno con el registro completo |
 | Scope insuficiente | `test_escritura_con_token_de_solo_lectura_recibe_403` |
 | Sistema caído | `test_sistema_caido_reintenta_con_tope_y_avisa`, `..._el_agente_avisa_al_usuario_sin_romperse`, `..._de_punta_a_punta_por_mcp` |
 
@@ -375,51 +376,52 @@ scope, tope de reintentos, aviso del agente, parseo de montos e `Idempotency-Key
 ```text
 > python -m pytest -v tests/test_integracion.py
 tests/test_integracion.py::test_dato_sucio_fechas_en_dos_formatos PASSED [  2%]
-tests/test_integracion.py::test_dato_sucio_nulos[] PASSED                [  4%]
-tests/test_integracion.py::test_dato_sucio_nulos[N/A] PASSED             [  7%]
+tests/test_integracion.py::test_dato_sucio_nulos[vacio] PASSED           [  4%]
+tests/test_integracion.py::test_dato_sucio_nulos[N/A] PASSED             [  6%]
 tests/test_integracion.py::test_dato_sucio_nulos[None] PASSED            [  9%]
 tests/test_integracion.py::test_dato_sucio_nulos[NULL] PASSED            [ 11%]
-tests/test_integracion.py::test_dato_sucio_nulos[   ] PASSED             [ 14%]
+tests/test_integracion.py::test_dato_sucio_nulos[tres_espacios] PASSED   [ 13%]
 tests/test_integracion.py::test_dato_sucio_nulos[null] PASSED            [ 16%]
-tests/test_integracion.py::test_dato_sucio_montos_como_texto[1.234,50-1234.5] PASSED [ 19%]
-tests/test_integracion.py::test_dato_sucio_montos_como_texto[101.640,00-101640.0] PASSED [ 21%]
-tests/test_integracion.py::test_dato_sucio_montos_como_texto[$ 101.640-101640.0] PASSED [ 23%]
-tests/test_integracion.py::test_dato_sucio_montos_como_texto[45000.00-45000.0] PASSED [ 26%]
-tests/test_integracion.py::test_dato_sucio_montos_como_texto[968.000,00-968000.0] PASSED [ 28%]
-tests/test_integracion.py::test_dato_sucio_montos_como_texto[89540.0-89540.0] PASSED [ 30%]
-tests/test_integracion.py::test_dato_sucio_mayusculas_inconsistentes[PENDIENTE CARGA-pendiente_carga] PASSED [ 33%]
-tests/test_integracion.py::test_dato_sucio_mayusculas_inconsistentes[Pendiente_Carga-pendiente_carga] PASSED [ 35%]
-tests/test_integracion.py::test_dato_sucio_mayusculas_inconsistentes[cargada -cargada] PASSED [ 38%]
-tests/test_integracion.py::test_dato_sucio_mayusculas_inconsistentes[Bloqueada-bloqueada] PASSED [ 40%]
-tests/test_integracion.py::test_dato_sucio_cuit_sin_guiones PASSED       [ 42%]
-tests/test_integracion.py::test_dato_sucio_relleno_y_codificacion_rota PASSED [ 45%]
-tests/test_integracion.py::test_dato_sucio_numeros_con_ceros_a_la_izquierda PASSED [ 47%]
-tests/test_integracion.py::test_dato_sucio_registro_completo_antes_y_despues PASSED [ 50%]
-tests/test_integracion.py::test_un_dato_que_no_se_puede_limpiar_es_un_error_y_no_se_inventa PASSED [ 52%]
-tests/test_integracion.py::test_adaptador_devuelve_lo_mismo_que_el_erp_de_la_pe4 PASSED [ 54%]
-tests/test_integracion.py::test_error_de_negocio_con_http_200_llega_como_error_erp PASSED [ 57%]
-tests/test_integracion.py::test_escritura_con_token_de_solo_lectura_recibe_403 PASSED [ 59%]
-tests/test_integracion.py::test_sin_token_o_con_token_falso_recibe_401 PASSED [ 61%]
-tests/test_integracion.py::test_cada_operacion_pide_el_scope_minimo PASSED [ 64%]
-tests/test_integracion.py::test_el_agente_no_puede_pedir_el_scope_aprobar_gerencia PASSED [ 66%]
+tests/test_integracion.py::test_dato_sucio_montos_como_texto[1.234,50] PASSED [ 18%]
+tests/test_integracion.py::test_dato_sucio_montos_como_texto[101.640,00] PASSED [ 20%]
+tests/test_integracion.py::test_dato_sucio_montos_como_texto[$_101.640] PASSED [ 23%]
+tests/test_integracion.py::test_dato_sucio_montos_como_texto[45000.00] PASSED [ 25%]
+tests/test_integracion.py::test_dato_sucio_montos_como_texto[968.000,00] PASSED [ 27%]
+tests/test_integracion.py::test_dato_sucio_montos_como_texto[numero_89540.0] PASSED [ 30%]
+tests/test_integracion.py::test_dato_sucio_mayusculas_inconsistentes[todo_mayusculas] PASSED [ 32%]
+tests/test_integracion.py::test_dato_sucio_mayusculas_inconsistentes[mezcla] PASSED [ 34%]
+tests/test_integracion.py::test_dato_sucio_mayusculas_inconsistentes[espacio_al_final] PASSED [ 37%]
+tests/test_integracion.py::test_dato_sucio_mayusculas_inconsistentes[capitalizada] PASSED [ 39%]
+tests/test_integracion.py::test_dato_sucio_cuit_sin_guiones PASSED       [ 41%]
+tests/test_integracion.py::test_dato_sucio_relleno_de_char_40 PASSED     [ 44%]
+tests/test_integracion.py::test_dato_sucio_codificacion_rota PASSED      [ 46%]
+tests/test_integracion.py::test_dato_sucio_numeros_con_ceros_a_la_izquierda PASSED [ 48%]
+tests/test_integracion.py::test_dato_sucio_registro_completo_antes_y_despues PASSED [ 51%]
+tests/test_integracion.py::test_un_dato_que_no_se_puede_limpiar_es_un_error_y_no_se_inventa PASSED [ 53%]
+tests/test_integracion.py::test_adaptador_devuelve_lo_mismo_que_el_erp_de_la_pe4 PASSED [ 55%]
+tests/test_integracion.py::test_error_de_negocio_con_http_200_llega_como_error_erp PASSED [ 58%]
+tests/test_integracion.py::test_escritura_con_token_de_solo_lectura_recibe_403 PASSED [ 60%]
+tests/test_integracion.py::test_sin_token_o_con_token_falso_recibe_401 PASSED [ 62%]
+tests/test_integracion.py::test_cada_operacion_pide_el_scope_minimo PASSED [ 65%]
+tests/test_integracion.py::test_el_agente_no_puede_pedir_el_scope_aprobar_gerencia PASSED [ 67%]
 tests/test_integracion.py::test_sistema_caido_reintenta_con_tope_y_avisa PASSED [ 69%]
-tests/test_integracion.py::test_un_503_pasajero_se_reintenta_y_sigue PASSED [ 71%]
-tests/test_integracion.py::test_escritura_reintentada_no_se_aplica_dos_veces PASSED [ 73%]
+tests/test_integracion.py::test_un_503_pasajero_se_reintenta_y_sigue PASSED [ 72%]
+tests/test_integracion.py::test_escritura_reintentada_no_se_aplica_dos_veces PASSED [ 74%]
 tests/test_integracion.py::test_sistema_caido_el_agente_avisa_al_usuario_sin_romperse PASSED [ 76%]
-tests/test_integracion.py::test_sistema_caido_de_punta_a_punta_por_mcp PASSED [ 78%]
-tests/test_integracion.py::test_firma_invalida_devuelve_401 PASSED       [ 80%]
+tests/test_integracion.py::test_sistema_caido_de_punta_a_punta_por_mcp PASSED [ 79%]
+tests/test_integracion.py::test_firma_invalida_devuelve_401 PASSED       [ 81%]
 tests/test_integracion.py::test_evento_vencido_devuelve_401 PASSED       [ 83%]
-tests/test_integracion.py::test_evento_repetido_se_procesa_una_sola_vez PASSED [ 85%]
+tests/test_integracion.py::test_evento_repetido_se_procesa_una_sola_vez PASSED [ 86%]
 tests/test_integracion.py::test_responde_200_rapido_y_procesa_en_segundo_plano PASSED [ 88%]
 tests/test_integracion.py::test_un_evento_que_falla_se_reintenta_y_no_frena_la_cola PASSED [ 90%]
-tests/test_integracion.py::test_verificacion_de_suscripcion_de_meta PASSED [ 92%]
+tests/test_integracion.py::test_verificacion_de_suscripcion_de_meta PASSED [ 93%]
 tests/test_integracion.py::test_mensaje_de_whatsapp_pasa_por_el_agente_y_responde PASSED [ 95%]
 tests/test_integracion.py::test_un_numero_no_registrado_no_llega_al_agente PASSED [ 97%]
 tests/test_integracion.py::test_una_escritura_pedida_por_whatsapp_queda_esperando_aprobacion PASSED [100%]
-============================= 42 passed in 20.51s =============================
+============================= 43 passed in 22.63s =============================
 
 > python -m pytest -q   (todo el repositorio)
-109 passed in 29.54s
+110 passed in 24.83s
 ```
 
 ### Un dato sucio antes y después del adaptador (comprobante 4)
@@ -430,7 +432,7 @@ tests/test_integracion.py::test_una_escritura_pedida_por_whatsapp_queda_esperand
 {
   "NRO_INTERNO": 4,
   "CUIT_PROV": " 30444444440",
-  "RAZON_SOC": "METALÃ\u009aRGICA DEMO S.A.                  ",
+  "RAZON_SOC": "METALÃšRGICA DEMO S.A.                  ",
   "T_COMP": "1",
   "PTO_VTA": "0005",
   "NRO_COMP": "00001290",
@@ -467,7 +469,7 @@ tests/test_integracion.py::test_una_escritura_pedida_por_whatsapp_queda_esperand
 ```text
 ===== 2. Mensaje de WhatsApp → webhook → cola → agente → respuesta =====
 
-X-Hub-Signature-256: sha256=7ad2c7ed13ddca28…  (HMAC-SHA256 del cuerpo con el app secret)
+X-Hub-Signature-256: sha256=fa17bb8c79be8cce4b8bad4c6c764cc8df97c92bc8001d787c996847c2bf2297  (HMAC-SHA256 del cuerpo con el app secret)
 {
   "object": "whatsapp_business_account",
   "entry": [
@@ -492,8 +494,8 @@ X-Hub-Signature-256: sha256=7ad2c7ed13ddca28…  (HMAC-SHA256 del cuerpo con el 
             "messages": [
               {
                 "from": "5493415550101",
-                "id": "wamid.HBgLE296C2619CB044E58CF51843EEE3A39D",
-                "timestamp": "1797204701",
+                "id": "wamid.HBgLB2225D195BB84FDD82EA6FEACD46B3F2",
+                "timestamp": "1797255578",
                 "type": "text",
                 "text": {
                   "body": "Hola, ¿por qué no puedo cargar la factura de METALÚRGICA DEMO (CUIT 30-44444444-0)?"
@@ -508,18 +510,18 @@ X-Hub-Signature-256: sha256=7ad2c7ed13ddca28…  (HMAC-SHA256 del cuerpo con el 
   ]
 }
 > POST /webhook  (mensaje firmado, timestamp actual)
-< 200 {"recibidos": 1, "encolados": ["wamid.HBgLE296C2619CB044E58CF51843EEE3A39D"], "duplicados": []}
-  (respondió en 10,5 ms; el agente sigue en segundo plano)
+< 200 {"recibidos": 1, "encolados": ["wamid.HBgLB2225D195BB84FDD82EA6FEACD46B3F2"], "duplicados": []}
+  (respondió en 9,1 ms; el agente sigue en segundo plano)
 
 Traza del worker (evento hecho, intentos=1):
-[canal] wamid.HBgLE296C2619CB044E58CF51843EEE3A39D de 5493415550101 (Ana Pérez): 'Hola, ¿por qué no puedo cargar la factura de METALÚRGICA DEMO (CUIT 30-44444444-0)?'
+[canal] wamid.HBgLB2225D195BB84FDD82EA6FEACD46B3F2 de 5493415550101 (Ana Pérez): 'Hola, ¿por qué no puedo cargar la factura de METALÚRGICA DEMO (CUIT 30-44444444-0)?'
 [usuario ana.perez / analista] (identificado por el número, modelo gemini-3.5-flash-lite)
 [decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-44444444-0"}
-    razón: Busco los comprobantes del proveedor METALÚRGICA DEMO para ver el estado y el importe de sus facturas.
-[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 4, "cuit": "30-44444444-0", "razon_social": "METALÚRGICA DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 5, "numero": 1290, "total": 968000.0, "est…
-[decidir 2/6] responder — razón: El comprobante está bloqueado porque su importe supera los $ 500.000 y requiere autorización de Gerencia.
-[responder] La factura de METALÚRGICA DEMO S.A. (CUIT 30-44444444-0) no se puede cargar porque se encuentra en estado 'bloqueada'. Su importe de $ 968.000 supera el umbral de $ 500.000 y requiere la aprobación de Gerencia antes de poder avanzar.
-[canal] respuesta enviada a 5493415550101 (wamid.PRUEBADC75D2CE7619487997E9): La factura de METALÚRGICA DEMO S.A. (CUIT 30-44444444-0) no se puede cargar porque se encuentra en estado 'bloqueada'. Su importe de $ 968.000 supera el umbral de $ 500.000 y requiere la aprobación de Gerencia antes de poder avanzar.
+    razón: Busco los comprobantes del proveedor METALÚRGICA DEMO con CUIT 30-44444444-0 para verificar su estado y por qué no se puede cargar.
+[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 4, "cuit": "30-44444444-0", "razon_social": "METALÚRGICA DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 5, "numero": 1290, "total": 968000.0, "estado": "bloqueada"}]
+[decidir 2/6] responder — razón: El comprobante está bloqueado porque su total supera los $ 500.000 y requiere autorización de Gerencia.
+[responder] La factura de METALÚRGICA DEMO S.A. (id 4) por un total de $ 968.000,00 se encuentra en estado 'bloqueada' porque supera el umbral de $ 500.000 y requiere autorización de Gerencia antes de poder confirmarse.
+[canal] respuesta enviada a 5493415550101 (wamid.PRUEBA5411C2402A9B481BAF8C): La factura de METALÚRGICA DEMO S.A. (id 4) por un total de $ 968.000,00 se encuentra en estado 'bloqueada' porque supera el umbral de $ 500.000 y requiere autorización de Gerencia antes de poder confirmarse.
 
 Lo que recibió el servidor de prueba de WhatsApp (POST /v23.0/{phone_number_id}/messages):
 {
@@ -527,7 +529,7 @@ Lo que recibió el servidor de prueba de WhatsApp (POST /v23.0/{phone_number_id}
   "to": "5493415550101",
   "type": "text",
   "text": {
-    "body": "La factura de METALÚRGICA DEMO S.A. (CUIT 30-44444444-0) no se puede cargar porque se encuentra en estado 'bloqueada'. Su importe de $ 968.000 supera el umbral de $ 500.000 y requiere la aprobación de Gerencia antes de poder avanzar.",
+    "body": "La factura de METALÚRGICA DEMO S.A. (id 4) por un total de $ 968.000,00 se encuentra en estado 'bloqueada' porque supera el umbral de $ 500.000 y requiere autorización de Gerencia antes de poder confirmarse.",
     "preview_url": false
   }
 }
@@ -535,7 +537,7 @@ Lo que recibió el servidor de prueba de WhatsApp (POST /v23.0/{phone_number_id}
 ===== 3. El mismo event_id otra vez (Meta reintenta la entrega) =====
 
 > POST /webhook  (mismo payload, mismo wamid)
-< 200 {"recibidos": 1, "encolados": [], "duplicados": ["wamid.HBgLE296C2619CB044E58CF51843EEE3A39D"]}
+< 200 {"recibidos": 1, "encolados": [], "duplicados": ["wamid.HBgLB2225D195BB84FDD82EA6FEACD46B3F2"]}
 Mensajes enviados por el canal: 1 (sigue siendo 1)
 Eventos en la cola: 1 (estado hecho: 1)
 
@@ -544,23 +546,23 @@ Eventos en la cola: 1 (estado hecho: 1)
 > POST /webhook  (firma de otro secreto)
 < 401 {"error": "firma inválida"}
 > POST /webhook  (timestamp de hace 6 minutos)
-< 401 {"error": "evento vencido (más de 5 minutos)", "event_ids": ["wamid.HBgLFF29A2ADB8344DA3BA6BADCB031FB592"]}
+< 401 {"error": "evento vencido (más de 5 minutos)", "event_ids": ["wamid.HBgL1FAE2A5FDD5E49339160B90EF7043F1A"]}
 Eventos en la cola: 1 (no entró ninguno de los dos)
 
 ===== 5. Sistema del cliente caído =====
 
-(legacy detenido: http://127.0.0.1:58305 ya no responde)
+(legacy detenido: http://127.0.0.1:50638 ya no responde)
 > POST /webhook  (mensaje firmado, timestamp actual)
-< 200 {"recibidos": 1, "encolados": ["wamid.HBgLBBEFA6EAC9D74B8DB672345F28A6A587"], "duplicados": []}
+< 200 {"recibidos": 1, "encolados": ["wamid.HBgL040F1217463D405A93615D6B00327B95"], "duplicados": []}
 
 Traza del worker (evento hecho):
-[canal] wamid.HBgLBBEFA6EAC9D74B8DB672345F28A6A587 de 5493415550101 (Ana Pérez): '¿Qué facturas de TELCO DEMO (CUIT 30-55555555-1) están pendientes de carga?'
+[canal] wamid.HBgL040F1217463D405A93615D6B00327B95 de 5493415550101 (Ana Pérez): '¿Qué facturas de TELCO DEMO (CUIT 30-55555555-1) están pendientes de carga?'
 [usuario ana.perez / analista] (identificado por el número, modelo gemini-3.5-flash-lite)
 [decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-55555555-1", "estado": "pendiente_carga"}
-    razón: Busco las facturas pendientes de carga para el proveedor TELCO DEMO usando su CUIT.
+    razón: Busco las facturas pendientes de carga para el proveedor TELCO DEMO según su CUIT.
 [ejecutar_herramienta] buscar_comprobantes → ERROR: Error executing tool buscar_comprobantes: ERP_NO_DISPONIBLE: el ERP no respondió después de 3 intentos (ConnectTimeout: timed out).
 [responder] No pude completar la acción: el ERP de la empresa no responde (probé 3 veces con buscar_comprobantes). No se modificó nada. Intentá de nuevo en unos minutos.
-[canal] respuesta enviada a 5493415550101 (wamid.PRUEBAC1454C58F2CA45DFA0E0): No pude completar la acción: el ERP de la empresa no responde (probé 3 veces con buscar_comprobantes). No se modificó nada. Intentá de nuevo en unos minutos.
+[canal] respuesta enviada a 5493415550101 (wamid.PRUEBAADB56E0FE6C44D22BFD3): No pude completar la acción: el ERP de la empresa no responde (probé 3 veces con buscar_comprobantes). No se modificó nada. Intentá de nuevo en unos minutos.
 ```
 
 ## Evidencia PE4 — salidas reales
@@ -1495,7 +1497,7 @@ def _citas_recuperadas(citas: list[str], info: ValidationInfo) -> list[str]:
 
 Cada tipo de suciedad es una función pura, con su test. Los montos y los estados:
 
-`src/erp/adaptador.py`, líneas 107–128:
+`src/erp/adaptador.py`, líneas 115–136:
 
 ```python
 def monto(valor: Any) -> float:
@@ -1526,7 +1528,7 @@ def estado(valor: Any) -> Estado:
 
 Un `BeforeValidator` por tipo de dato sucio; el nombre del campo es el del contrato de la PE4 y el `validation_alias`, la columna del legacy. Un valor que no se puede limpiar es un error de validación.
 
-`src/erp/adaptador.py`, líneas 154–220:
+`src/erp/adaptador.py`, líneas 162–228:
 
 ```python
 Texto = Annotated[str, BeforeValidator(texto_limpio)]

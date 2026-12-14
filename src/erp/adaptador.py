@@ -64,14 +64,22 @@ def a_nulo(valor: Any) -> Any:
 
 
 def reparar_codificacion(texto: str) -> str:
-    """Suciedad 2, codificación: "METALÃ\x9aRGICA" es UTF-8 leído como Latin-1. Si no se puede
-    revertir (no era ese el problema), queda como estaba."""
+    """Suciedad 2, codificación: "METALÃšRGICA" es UTF-8 leído como Windows-1252 (o Latin-1).
+    Si no se puede revertir (no era ese el problema), queda como estaba."""
     if "Ã" not in texto and "Â" not in texto:
         return texto
     try:
-        return texto.encode("latin-1").decode("utf-8")
-    except (UnicodeEncodeError, UnicodeDecodeError):
+        return bytes(_byte_original(c) for c in texto).decode("utf-8")
+    except (ValueError, UnicodeDecodeError):
         return texto
+
+
+def _byte_original(c: str) -> int:
+    """El byte que leyó Windows-1252 para mostrar `c`; si no lo tiene, el de Latin-1."""
+    try:
+        return c.encode("cp1252")[0]
+    except UnicodeEncodeError:
+        return ord(c) if ord(c) < 256 else -1  # -1: bytes() levanta ValueError, no era mojibake
 
 
 def texto_limpio(valor: Any) -> str | None:
@@ -370,9 +378,7 @@ def anular_comprobante(comprobante_id: int, motivo: str, usuario: str) -> dict:
 def antes_despues(comprobante_id: int, cliente_legacy: ClienteLegacy | None = None) -> str:
     """El registro crudo del legacy y el modelo limpio, para la evidencia."""
     crudo = (cliente_legacy or cliente()).pedir("GET", f"/api/comprobantes/{comprobante_id}", "lectura")
-    # Los caracteres de control que deja la codificación rota se muestran escapados (\u009a):
-    # impresos tal cual se ven distinto en cada consola y en el PDF.
-    texto = re.sub(r"[\x80-\x9f]", lambda m: f"\\u{ord(m.group()):04x}", json.dumps(crudo, ensure_ascii=False, indent=2))
+    texto = json.dumps(crudo, ensure_ascii=False, indent=2)
     limpio = json.dumps(ComprobanteDetalle.model_validate(crudo).model_dump(mode="json"), ensure_ascii=False, indent=2)
     return (f"== Antes: GET /api/comprobantes/{comprobante_id} del legacy (DATOS) ==\n{texto}\n\n"
             f"== Después: ComprobanteDetalle del adaptador ==\n{limpio}")

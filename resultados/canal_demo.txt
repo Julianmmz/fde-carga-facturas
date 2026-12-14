@@ -1,5 +1,5 @@
-Corrida del 13/12/2026 20:31. Modelo del agente: gemini-3.5-flash-lite.
-Legacy http://127.0.0.1:58305 · webhook http://127.0.0.1:58315 · WhatsApp de prueba http://127.0.0.1:58308
+Corrida del 14/12/2026 10:39. Modelo del agente: gemini-3.5-flash-lite.
+Legacy http://127.0.0.1:50638 · webhook http://127.0.0.1:50652 · WhatsApp de prueba http://127.0.0.1:50641
 
 ===== 1. Dato sucio antes y después del adaptador (comprobante 4) =====
 
@@ -7,7 +7,7 @@ Legacy http://127.0.0.1:58305 · webhook http://127.0.0.1:58315 · WhatsApp de p
 {
   "NRO_INTERNO": 4,
   "CUIT_PROV": " 30444444440",
-  "RAZON_SOC": "METALÃ\u009aRGICA DEMO S.A.                  ",
+  "RAZON_SOC": "METALÃšRGICA DEMO S.A.                  ",
   "T_COMP": "1",
   "PTO_VTA": "0005",
   "NRO_COMP": "00001290",
@@ -40,7 +40,7 @@ Legacy http://127.0.0.1:58305 · webhook http://127.0.0.1:58315 · WhatsApp de p
 
 ===== 2. Mensaje de WhatsApp → webhook → cola → agente → respuesta =====
 
-X-Hub-Signature-256: sha256=7ad2c7ed13ddca28…  (HMAC-SHA256 del cuerpo con el app secret)
+X-Hub-Signature-256: sha256=fa17bb8c79be8cce4b8bad4c6c764cc8df97c92bc8001d787c996847c2bf2297  (HMAC-SHA256 del cuerpo con el app secret)
 {
   "object": "whatsapp_business_account",
   "entry": [
@@ -65,8 +65,8 @@ X-Hub-Signature-256: sha256=7ad2c7ed13ddca28…  (HMAC-SHA256 del cuerpo con el 
             "messages": [
               {
                 "from": "5493415550101",
-                "id": "wamid.HBgLE296C2619CB044E58CF51843EEE3A39D",
-                "timestamp": "1797204701",
+                "id": "wamid.HBgLB2225D195BB84FDD82EA6FEACD46B3F2",
+                "timestamp": "1797255578",
                 "type": "text",
                 "text": {
                   "body": "Hola, ¿por qué no puedo cargar la factura de METALÚRGICA DEMO (CUIT 30-44444444-0)?"
@@ -81,18 +81,18 @@ X-Hub-Signature-256: sha256=7ad2c7ed13ddca28…  (HMAC-SHA256 del cuerpo con el 
   ]
 }
 > POST /webhook  (mensaje firmado, timestamp actual)
-< 200 {"recibidos": 1, "encolados": ["wamid.HBgLE296C2619CB044E58CF51843EEE3A39D"], "duplicados": []}
-  (respondió en 10,5 ms; el agente sigue en segundo plano)
+< 200 {"recibidos": 1, "encolados": ["wamid.HBgLB2225D195BB84FDD82EA6FEACD46B3F2"], "duplicados": []}
+  (respondió en 9,1 ms; el agente sigue en segundo plano)
 
 Traza del worker (evento hecho, intentos=1):
-[canal] wamid.HBgLE296C2619CB044E58CF51843EEE3A39D de 5493415550101 (Ana Pérez): 'Hola, ¿por qué no puedo cargar la factura de METALÚRGICA DEMO (CUIT 30-44444444-0)?'
+[canal] wamid.HBgLB2225D195BB84FDD82EA6FEACD46B3F2 de 5493415550101 (Ana Pérez): 'Hola, ¿por qué no puedo cargar la factura de METALÚRGICA DEMO (CUIT 30-44444444-0)?'
 [usuario ana.perez / analista] (identificado por el número, modelo gemini-3.5-flash-lite)
 [decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-44444444-0"}
-    razón: Busco los comprobantes del proveedor METALÚRGICA DEMO para ver el estado y el importe de sus facturas.
-[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 4, "cuit": "30-44444444-0", "razon_social": "METALÚRGICA DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 5, "numero": 1290, "total": 968000.0, "est…
-[decidir 2/6] responder — razón: El comprobante está bloqueado porque su importe supera los $ 500.000 y requiere autorización de Gerencia.
-[responder] La factura de METALÚRGICA DEMO S.A. (CUIT 30-44444444-0) no se puede cargar porque se encuentra en estado 'bloqueada'. Su importe de $ 968.000 supera el umbral de $ 500.000 y requiere la aprobación de Gerencia antes de poder avanzar.
-[canal] respuesta enviada a 5493415550101 (wamid.PRUEBADC75D2CE7619487997E9): La factura de METALÚRGICA DEMO S.A. (CUIT 30-44444444-0) no se puede cargar porque se encuentra en estado 'bloqueada'. Su importe de $ 968.000 supera el umbral de $ 500.000 y requiere la aprobación de Gerencia antes de poder avanzar.
+    razón: Busco los comprobantes del proveedor METALÚRGICA DEMO con CUIT 30-44444444-0 para verificar su estado y por qué no se puede cargar.
+[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 4, "cuit": "30-44444444-0", "razon_social": "METALÚRGICA DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 5, "numero": 1290, "total": 968000.0, "estado": "bloqueada"}]
+[decidir 2/6] responder — razón: El comprobante está bloqueado porque su total supera los $ 500.000 y requiere autorización de Gerencia.
+[responder] La factura de METALÚRGICA DEMO S.A. (id 4) por un total de $ 968.000,00 se encuentra en estado 'bloqueada' porque supera el umbral de $ 500.000 y requiere autorización de Gerencia antes de poder confirmarse.
+[canal] respuesta enviada a 5493415550101 (wamid.PRUEBA5411C2402A9B481BAF8C): La factura de METALÚRGICA DEMO S.A. (id 4) por un total de $ 968.000,00 se encuentra en estado 'bloqueada' porque supera el umbral de $ 500.000 y requiere autorización de Gerencia antes de poder confirmarse.
 
 Lo que recibió el servidor de prueba de WhatsApp (POST /v23.0/{phone_number_id}/messages):
 {
@@ -100,7 +100,7 @@ Lo que recibió el servidor de prueba de WhatsApp (POST /v23.0/{phone_number_id}
   "to": "5493415550101",
   "type": "text",
   "text": {
-    "body": "La factura de METALÚRGICA DEMO S.A. (CUIT 30-44444444-0) no se puede cargar porque se encuentra en estado 'bloqueada'. Su importe de $ 968.000 supera el umbral de $ 500.000 y requiere la aprobación de Gerencia antes de poder avanzar.",
+    "body": "La factura de METALÚRGICA DEMO S.A. (id 4) por un total de $ 968.000,00 se encuentra en estado 'bloqueada' porque supera el umbral de $ 500.000 y requiere autorización de Gerencia antes de poder confirmarse.",
     "preview_url": false
   }
 }
@@ -108,7 +108,7 @@ Lo que recibió el servidor de prueba de WhatsApp (POST /v23.0/{phone_number_id}
 ===== 3. El mismo event_id otra vez (Meta reintenta la entrega) =====
 
 > POST /webhook  (mismo payload, mismo wamid)
-< 200 {"recibidos": 1, "encolados": [], "duplicados": ["wamid.HBgLE296C2619CB044E58CF51843EEE3A39D"]}
+< 200 {"recibidos": 1, "encolados": [], "duplicados": ["wamid.HBgLB2225D195BB84FDD82EA6FEACD46B3F2"]}
 Mensajes enviados por el canal: 1 (sigue siendo 1)
 Eventos en la cola: 1 (estado hecho: 1)
 
@@ -117,20 +117,20 @@ Eventos en la cola: 1 (estado hecho: 1)
 > POST /webhook  (firma de otro secreto)
 < 401 {"error": "firma inválida"}
 > POST /webhook  (timestamp de hace 6 minutos)
-< 401 {"error": "evento vencido (más de 5 minutos)", "event_ids": ["wamid.HBgLFF29A2ADB8344DA3BA6BADCB031FB592"]}
+< 401 {"error": "evento vencido (más de 5 minutos)", "event_ids": ["wamid.HBgL1FAE2A5FDD5E49339160B90EF7043F1A"]}
 Eventos en la cola: 1 (no entró ninguno de los dos)
 
 ===== 5. Sistema del cliente caído =====
 
-(legacy detenido: http://127.0.0.1:58305 ya no responde)
+(legacy detenido: http://127.0.0.1:50638 ya no responde)
 > POST /webhook  (mensaje firmado, timestamp actual)
-< 200 {"recibidos": 1, "encolados": ["wamid.HBgLBBEFA6EAC9D74B8DB672345F28A6A587"], "duplicados": []}
+< 200 {"recibidos": 1, "encolados": ["wamid.HBgL040F1217463D405A93615D6B00327B95"], "duplicados": []}
 
 Traza del worker (evento hecho):
-[canal] wamid.HBgLBBEFA6EAC9D74B8DB672345F28A6A587 de 5493415550101 (Ana Pérez): '¿Qué facturas de TELCO DEMO (CUIT 30-55555555-1) están pendientes de carga?'
+[canal] wamid.HBgL040F1217463D405A93615D6B00327B95 de 5493415550101 (Ana Pérez): '¿Qué facturas de TELCO DEMO (CUIT 30-55555555-1) están pendientes de carga?'
 [usuario ana.perez / analista] (identificado por el número, modelo gemini-3.5-flash-lite)
 [decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-55555555-1", "estado": "pendiente_carga"}
-    razón: Busco las facturas pendientes de carga para el proveedor TELCO DEMO usando su CUIT.
+    razón: Busco las facturas pendientes de carga para el proveedor TELCO DEMO según su CUIT.
 [ejecutar_herramienta] buscar_comprobantes → ERROR: Error executing tool buscar_comprobantes: ERP_NO_DISPONIBLE: el ERP no respondió después de 3 intentos (ConnectTimeout: timed out).
 [responder] No pude completar la acción: el ERP de la empresa no responde (probé 3 veces con buscar_comprobantes). No se modificó nada. Intentá de nuevo en unos minutos.
-[canal] respuesta enviada a 5493415550101 (wamid.PRUEBAC1454C58F2CA45DFA0E0): No pude completar la acción: el ERP de la empresa no responde (probé 3 veces con buscar_comprobantes). No se modificó nada. Intentá de nuevo en unos minutos.
+[canal] respuesta enviada a 5493415550101 (wamid.PRUEBAADB56E0FE6C44D22BFD3): No pude completar la acción: el ERP de la empresa no responde (probé 3 veces con buscar_comprobantes). No se modificó nada. Intentá de nuevo en unos minutos.

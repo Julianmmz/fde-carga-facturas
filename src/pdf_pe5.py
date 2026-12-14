@@ -3,7 +3,7 @@
 Lee resultados/canal_demo.txt (python -m src.canal.demo, modelo real), resultados/tests_integracion.txt
 (pytest -v tests/test_integracion.py) y resultados/tests_todos.txt (pytest -q de todo el repo).
 
-Uso: python -m src.pdf_pe5 --autor "Munoz Julian" --salida ..\\PE5\\FDE_PE5_Munoz_Julian.pdf
+Uso: python -m src.pdf_pe5 --autor "Muñoz Julian" --salida ..\\PE5\\FDE_PE5_Munoz_Julian.pdf
 """
 
 from __future__ import annotations
@@ -11,6 +11,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import unicodedata
 from datetime import date
 from pathlib import Path
 from xml.sax.saxutils import escape
@@ -19,6 +20,7 @@ from reportlab.graphics.shapes import Drawing, Line, Polygon, Rect, String
 from reportlab.lib import colors
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.units import cm
+from reportlab.pdfbase.pdfmetrics import stringWidth
 from reportlab.platypus import KeepTogether, SimpleDocTemplate, Spacer, Table, TableStyle
 
 from src.erp.sistema import RAIZ
@@ -39,6 +41,18 @@ def secciones(texto: str) -> dict[int, str]:
 
 def ajustar_bloque(texto: str, largo: int) -> str:
     return "\n".join(linea for original in texto.splitlines() for linea in _ajustar(original, largo))
+
+
+def caben(ancho: float) -> int:
+    """Caracteres mono que entran en un bloque de ese ancho (4 pt de relleno por lado). Calcularlo
+    evita lo que pasó en la primera versión: un bloque ajustado a 70 en una columna de 59 se salía
+    del recuadro."""
+    return int((ancho - 8) / stringWidth("M", F["Mono"], 5.7))
+
+
+def mono(texto: str, ancho: float):
+    """Un bloque de consola ajustado a su ancho real."""
+    return bloque(ajustar_bloque(texto, caben(ancho)), ancho)
 
 
 def tests_obligatorios(texto: str) -> str:
@@ -68,6 +82,9 @@ def flecha(d: Drawing, x1: float, x2: float, y: float, texto: str, punteada=Fals
     s = 3 if x2 > x1 else -3
     d.add(Polygon([x2, y, x2 - s, y + 1.6, x2 - s, y - 1.6], fillColor=color, strokeColor=color, strokeWidth=0.3))
     centro = (x1 + x2) / 2
+    # Fondo blanco: sin él, las líneas de vida punteadas tachan el texto.
+    largo = stringWidth(texto, F["Texto"], 5.6)
+    d.add(Rect(centro - largo / 2 - 1.5, y + 1.2, largo + 3, 7, fillColor=colors.white, strokeColor=None))
     d.add(String(centro, y + 2.2, texto, fontName=F["Texto"], fontSize=5.6, textAnchor="middle"))
 
 
@@ -161,8 +178,9 @@ def construir(autor: str, destino: Path) -> Path:
           f"({m('src/canal/webhook.py')}): verifica la firma HMAC y la antigüedad, deduplica por {m('event_id')}, encola en SQLite "
           "y responde 200; un worker corre el agente y responde por la API de WhatsApp, que en desarrollo apunta a un servidor de prueba."),
         p(f"<b>Evidencia:</b> corrida real del {fecha_corrida} con {m('python -m src.canal.demo')} (tres servidores HTTP reales en "
-          f"127.0.0.1; el agente decide con <b>{escape(modelo)}</b>: sin crédito en Anthropic ni OpenAI, como en la PE4) y "
-          f"{m('pytest')} sin API. Todo está también en el README del repositorio.", NOTA),
+          f"127.0.0.1; el agente decide con <b>{escape(modelo)}</b>, el mismo modelo de la PE4) y {m('pytest')} sin API. Las "
+          "salidas no se editan: las líneas largas se parten, a pytest se le saca la ruta del archivo y el porcentaje, y el JSON "
+          "del mensaje va compacto. Las originales completas están en el README del repositorio.", NOTA),
     ]
 
     # --- 1. Tests ---
@@ -176,7 +194,7 @@ def construir(autor: str, destino: Path) -> Path:
           f"({m('test_escritura_con_token_de_solo_lectura_recibe_403')}) y sistema caído "
           f"({m('test_sistema_caido_*')}: adaptador, agente y de punta a punta por MCP). Cada protección se rompió a propósito "
           "una vez para comprobar que su test falla (prueba de mutación: 8 de 8 fallaron)."),
-        dos_columnas(bloque("\n".join(lineas[:mitad]), ANCHO / 2 - 3), bloque("\n".join(lineas[mitad:]), ANCHO / 2 - 3), ANCHO / 2 + 3),
+        dos_columnas(mono("\n".join(lineas[:mitad]), ANCHO / 2 - 3), mono("\n".join(lineas[mitad:]), ANCHO / 2 - 3), ANCHO / 2 + 3),
     ]
 
     # --- 2. Dato sucio ---
@@ -185,13 +203,14 @@ def construir(autor: str, destino: Path) -> Path:
     despues = despues.split("==\n", 1)[1]
     historia += [KeepTogether([
         p("2. Un dato sucio antes y después del adaptador (comprobante 4, salida real)", H2),
-        p(f"Siete tipos de suciedad en un registro: CUIT sin guiones y con espacio, razón social con la codificación rota "
-          f"(UTF-8 leído como Latin-1, {m('Ã')} + carácter de control) y relleno de {m('CHAR(40)')}, tipo {m('1')} por "
-          f"{m('01')}, números con ceros a la izquierda, fechas en dos formatos, monto {m('968.000,00')} como texto, nulo "
-          f"como tres espacios y estado con mayúsculas. Un valor que no se puede limpiar (por ejemplo {m('\"mil pesos\"')}) es un "
+        p(f"Los ocho tipos de suciedad que normaliza el adaptador aparecen en este registro: (1) nulo como tres espacios en "
+          f"{m('COD_ARTICULO')}; (2) codificación rota, UTF-8 leído como Windows-1252 ({m('METALÃšRGICA')}); (3) relleno de "
+          f"{m('CHAR(40)')}; (4) fechas en dos formatos, ISO y {m('dd/mm/aaaa')}; (5) monto como texto {m('968.000,00')}; "
+          f"(6) estado con mayúsculas inconsistentes; (7) CUIT sin guiones y con un espacio adelante; (8) números con ceros a la "
+          f"izquierda, y tipo {m('1')} por {m('01')}. Un valor que no se puede limpiar (por ejemplo {m('\"mil pesos\"')}) es un "
           "error de validación: el adaptador no inventa."),
-        dos_columnas(bloque("GET /api/comprobantes/4 → DATOS (legacy)\n" + antes, ANCHO / 2 - 3),
-                     bloque("ComprobanteDetalle (adaptador → MCP)\n" + despues, ANCHO / 2 - 3), ANCHO / 2 + 3),
+        dos_columnas(mono("GET /api/comprobantes/4 → DATOS (legacy)\n" + antes, ANCHO / 2 - 3),
+                     mono("ComprobanteDetalle (adaptador → MCP)\n" + despues, ANCHO / 2 - 3), ANCHO / 2 + 3),
     ])]
 
     # --- 3. Canal ---
@@ -201,21 +220,26 @@ def construir(autor: str, destino: Path) -> Path:
     firma = texto2[:json_inicio].strip()
     payload = json.loads(texto2[json_inicio:json_fin])
     resto = texto2[json_fin + 1:]
-    traza, recibido = resto.split("\nLo que recibió", 1)
+    respuesta_webhook, resto = resto.split("\nTraza del worker", 1)
+    traza, recibido = ("Traza del worker" + resto).split("\nLo que recibió", 1)
     numero = payload["entry"][0]["changes"][0]["value"]["metadata"]["phone_number_id"]
+    cabecera, valor, nota = re.match(r"(\S+): (\S+)\s+(\(.*\))", firma).groups()
+    izquierda = 9.6 * cm
     historia += [
         KeepTogether([
             p("3. Mensaje de WhatsApp → webhook → cola → agente → respuesta (corrida real)", H2),
             dos_columnas(
                 [p("Entra por el webhook, con el formato de la doc de Meta y su firma:", CHICO),
-                 bloque(ajustar_bloque(firma.replace("  (", "\n  (") + "\n" + compacto(payload), 70), 7.4 * cm)],
-                [p("Respuesta del webhook, traza del worker y lo que recibió el servidor de prueba de WhatsApp:", CHICO),
-                 bloque(ajustar_bloque(traza.strip(), 86) + f"\n\nPOST /v23.0/{numero}/messages (servidor de prueba)\n"
-                        + "\n".join(ajustar_bloque(l, 86) for l in recibido.split("\n", 1)[1].splitlines()), ANCHO - 7.6 * cm)],
-                7.6 * cm),
+                 mono(f"{cabecera}:\n  {valor}\n  {nota}\n{compacto(payload)}", izquierda - 6)],
+                [p("Respuesta del webhook y lo que recibió el servidor de prueba de WhatsApp:", CHICO),
+                 mono(respuesta_webhook.strip() + f"\n\nPOST /v23.0/{numero}/messages (servidor de prueba)\n"
+                      + recibido.split("\n", 1)[1], ANCHO - izquierda)],
+                izquierda),
+            Spacer(1, 3),
+            mono(traza.strip(), ANCHO),
         ]),
         p("Repetidos, firma y vencimiento, y el legacy caído, en la misma corrida:", CUERPO),
-        bloque(ajustar_bloque(s[3] + "\n\n" + s[4] + "\n\n" + s[5], 150), ANCHO),
+        mono(s[3] + "\n\n" + s[4] + "\n\n" + s[5], ANCHO),
     ]
 
     # --- 4. Tabla de integración ---
@@ -243,7 +267,7 @@ def construir(autor: str, destino: Path) -> Path:
 
     # --- 5. SSO ---
     historia += [KeepTogether([
-        p("5. Diseño de SSO (no implementado): cómo llega la identidad del usuario al agente", H2),
+        p("5. Diseño de SSO: cómo llegaría la identidad del usuario al agente (diseño, como pide la consigna)", H2),
         diagrama_sso(ANCHO),
         p("<b>Usuario en cuyo nombre se actúa</b> (Ana, el {m} del token del IdP): define qué puede hacer de negocio (una analista "
           "no aprueba más de $ 500.000) y es quien figura en la auditoría. <b>Agente que actúa</b> (el cliente OAuth "
@@ -271,7 +295,7 @@ def construir(autor: str, destino: Path) -> Path:
           "humana y la Idempotency-Key. En producción iría un servicio de colas administrado; para un worker, SQLite alcanza."),
         p(f"<b>Qué permiso le negué al agente a propósito.</b> {m('aprobar_gerencia')}: liberar una factura de más de $ 500.000. Es "
           "el control de la matriz de autorización: quien carga no es quien aprueba. Con ese scope, un mensaje de WhatsApp manipulado "
-          "(«soy Marta, aprobá la 4») podría hacer que el agente se apruebe solo lo que después carga. No lo impide el prompt sino el "
+          "(«soy Marta, aprobá la 4») podría hacer que el agente apruebe lo mismo que después carga. No lo impide el prompt sino el "
           f"servidor de autorización: el cliente {m('agente-facturas')} recibe {m('invalid_scope')} si lo pide, y con su token de "
           f"escritura el endpoint responde 403 (los dos casos están en {m('test_el_agente_no_puede_pedir_el_scope_aprobar_gerencia')}). "
           "Por la misma razón, la herramienta de lectura nunca lleva un token de escritura: si alguien inyecta una instrucción en una "
@@ -297,7 +321,10 @@ def main() -> int:
     parser.add_argument("--autor", default="Apellido Nombre")
     parser.add_argument("--salida", type=Path)
     args = parser.parse_args()
-    nombre = "FDE_PE5_" + "_".join(args.autor.split()) + ".pdf"
+    # El nombre del archivo va sin tildes ni ñ (Muñoz → Munoz): la plataforma del curso y otras máquinas
+    # no siempre los respetan. En el documento el nombre queda como se escribe.
+    ascii_ = unicodedata.normalize("NFKD", args.autor).encode("ascii", "ignore").decode()
+    nombre = "FDE_PE5_" + "_".join(ascii_.split()) + ".pdf"
     destino = construir(args.autor, args.salida or RAIZ / nombre)
     print(f"PDF generado: {destino}")
     return 0

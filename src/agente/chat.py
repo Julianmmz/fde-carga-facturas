@@ -33,13 +33,16 @@ from src.motor import crear_cliente
 CHECKPOINTS = Path(os.environ.get("AGENTE_CHECKPOINTS", RAIZ / "datos" / "checkpoints.sqlite"))
 
 
-def _corto(valor, largo: int = 160) -> str:
+def _corto(valor, largo: int | None = 160) -> str:
     texto = json.dumps(valor, ensure_ascii=False) if not isinstance(valor, str) else valor
-    return texto if len(texto) <= largo else texto[:largo] + "…"
+    return texto if largo is None or len(texto) <= largo else texto[:largo] + "…"
 
 
-def lineas(nodo: str, cambio: dict, max_pasos: int) -> list[str]:
-    """La traza de un paso del grafo. La usan la terminal y el canal de WhatsApp (src/canal/procesador.py)."""
+def lineas(nodo: str, cambio: dict, max_pasos: int, largo: int | None = 160) -> list[str]:
+    """La traza de un paso del grafo. La usan la terminal y el canal de WhatsApp (src/canal/procesador.py).
+
+    `largo` recorta argumentos y resultados de herramientas en la terminal; el canal guarda la traza
+    completa (largo=None) porque es su registro de lo que pasó con cada mensaje."""
     salida = []
     agregar = salida.append
     if nodo == "__interrupt__":
@@ -55,7 +58,7 @@ def lineas(nodo: str, cambio: dict, max_pasos: int) -> list[str]:
     if nodo == "decidir":
         paso = cambio.get("pasos", "-")
         if accion.get("tipo") == "herramienta":
-            agregar(f"[decidir {paso}/{max_pasos}] herramienta {accion['herramienta']} {_corto(accion['argumentos'])}")
+            agregar(f"[decidir {paso}/{max_pasos}] herramienta {accion['herramienta']} {_corto(accion['argumentos'], largo)}")
             agregar(f"    razón: {accion['razon']}")
         elif accion.get("tipo") == "responder":
             agregar(f"[decidir {paso}/{max_pasos}] responder — razón: {accion['razon']}")
@@ -66,7 +69,7 @@ def lineas(nodo: str, cambio: dict, max_pasos: int) -> list[str]:
     elif nodo == "ejecutar_herramienta":
         for m in cambio.get("mensajes", []):
             estado = "ok" if m["ok"] else "ERROR"
-            agregar(f"[ejecutar_herramienta] {m['nombre']} → {estado}: {_corto(m['contenido'])}")
+            agregar(f"[ejecutar_herramienta] {m['nombre']} → {estado}: {_corto(m['contenido'], largo)}")
     elif nodo == "pedir_aprobacion":
         for m in cambio.get("mensajes", []):
             agregar(f"[pedir_aprobacion] {m['contenido']}")

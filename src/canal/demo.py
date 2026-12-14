@@ -102,7 +102,7 @@ def main() -> int:
         anotar("\n===== 2. Mensaje de WhatsApp → webhook → cola → agente → respuesta =====\n")
         payload = payload_texto(MENSAJE)
         datos = cuerpo(payload)
-        anotar(f"{CABECERA_FIRMA}: {firmar(datos, secreto)[:23]}…  (HMAC-SHA256 del cuerpo con el app secret)")
+        anotar(f"{CABECERA_FIRMA}: {firmar(datos, secreto)}  (HMAC-SHA256 del cuerpo con el app secret)")
         anotar(json.dumps(payload, ensure_ascii=False, indent=2))
         inicio = time.perf_counter()  # monotonic en Windows tiene ~15 ms de resolución
         respuesta = post("mensaje firmado, timestamp actual", payload)

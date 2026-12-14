@@ -33,6 +33,7 @@ from src.erp import adaptador, sistema
 from src.erp.adaptador import (
     INTENTOS, MARCA_CAIDO, ClienteLegacy, ComprobanteDetalle, SistemaNoDisponible,
 )
+from src.legacy.app import _mojibake as mojibake_del_legacy
 from src.legacy.app import app as legacy_app
 from tests.test_agente import HerramientasERP, ModeloGuion, herramienta, responder
 
@@ -80,7 +81,9 @@ def test_dato_sucio_fechas_en_dos_formatos():
         adaptador.fecha("31/02/2026")  # no existe: falla, no se inventa una fecha
 
 
-@pytest.mark.parametrize("crudo", ["", "N/A", None, "NULL", "   ", "null"])
+# Los ids van explícitos: pytest mostraría "nulos[]" y "nulos[   ]", que en la evidencia parecen salida rota.
+@pytest.mark.parametrize("crudo", ["", "N/A", None, "NULL", "   ", "null"],
+                         ids=["vacio", "N/A", "None", "NULL", "tres_espacios", "null"])
 def test_dato_sucio_nulos(crudo):
     assert adaptador.texto_limpio(crudo) is None
 
@@ -92,7 +95,7 @@ def test_dato_sucio_nulos(crudo):
     ("45000.00", 45000.0),      # punto decimal
     ("968.000,00", 968000.0),
     (89540.0, 89540.0),         # ya numérico
-])
+], ids=["1.234,50", "101.640,00", "$_101.640", "45000.00", "968.000,00", "numero_89540.0"])
 def test_dato_sucio_montos_como_texto(crudo, esperado):
     assert adaptador.monto(crudo) == esperado
 
@@ -102,7 +105,7 @@ def test_dato_sucio_montos_como_texto(crudo, esperado):
     ("Pendiente_Carga", sistema.Estado.PENDIENTE_CARGA),
     ("cargada ", sistema.Estado.CARGADA),
     ("Bloqueada", sistema.Estado.BLOQUEADA),
-])
+], ids=["todo_mayusculas", "mezcla", "espacio_al_final", "capitalizada"])
 def test_dato_sucio_mayusculas_inconsistentes(crudo, esperado):
     assert adaptador.estado(crudo) is esperado
     assert adaptador.usuario("LUIS.ROMERO ") == "luis.romero"
@@ -115,12 +118,20 @@ def test_dato_sucio_cuit_sin_guiones():
         adaptador.cuit("3044444444")  # 10 dígitos: no se completa ni se adivina
 
 
-def test_dato_sucio_relleno_y_codificacion_rota():
+def test_dato_sucio_relleno_de_char_40():
     assert adaptador.texto_limpio("REDES DEMO S.A.                         ") == "REDES DEMO S.A."
     assert adaptador.texto_limpio("Internet  de   planta") == "Internet de planta"
-    roto = "METALÚRGICA DEMO S.A.".encode("utf-8").decode("latin-1")  # lo que guarda el legacy
-    assert roto != "METALÚRGICA DEMO S.A." and adaptador.texto_limpio(roto) == "METALÚRGICA DEMO S.A."
+
+
+def test_dato_sucio_codificacion_rota():
+    # Lo que guarda el legacy (UTF-8 leído como Windows-1252) y la variante Latin-1; "Í" pasa por
+    # un byte (0x8D) que Windows-1252 no define.
+    assert mojibake_del_legacy("METALÚRGICA DEMO S.A.") == "METALÃšRGICA DEMO S.A."
+    for roto in ("METALÃšRGICA DEMO S.A.", "METALÚRGICA DEMO S.A.".encode("utf-8").decode("latin-1")):
+        assert adaptador.texto_limpio(roto) == "METALÚRGICA DEMO S.A."
+    assert adaptador.texto_limpio(mojibake_del_legacy("AGRÍCOLA DEMO")) == "AGRÍCOLA DEMO"
     assert adaptador.texto_limpio("Ñandú") == "Ñandú"  # lo que estaba bien no se toca
+    assert adaptador.texto_limpio("Ãrbol €") == "Ãrbol €"  # parece roto pero no lo es: queda igual
 
 
 def test_dato_sucio_numeros_con_ceros_a_la_izquierda():
