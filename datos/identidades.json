@@ -1,0 +1,6 @@
+{
+  "_nota": "Datos ficticios. Número de WhatsApp (wa_id) → usuario del ERP. Hoy es una tabla; en el diseño de SSO la identidad sale del IdP de la empresa (ver README, PE5).",
+  "5493415550101": {"id": "ana.perez", "rol": "analista", "nombre": "Ana Pérez"},
+  "5493415550102": {"id": "luis.romero", "rol": "analista", "nombre": "Luis Romero"},
+  "5493415550199": {"id": "marta.gomez", "rol": "gerencia", "nombre": "Marta Gómez"}
+}

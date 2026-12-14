@@ -2,7 +2,8 @@
 
 Cada comando es un proceso nuevo de src.agente.chat: lo único compartido entre una pausa y su
 reanudación es datos/checkpoints.sqlite y el thread_id. Antes de empezar reinicia el ERP y borra
-los checkpoints, para que la corrida sea reproducible.
+los checkpoints, para que la corrida sea reproducible. Desde la PE5 el servidor MCP llega al ERP por
+el legacy (src/legacy/app.py), así que la demo lo levanta en un puerto libre mientras corre.
 
 Uso: python -m src.agente.demo             (con GEMINI_API_KEY o ANTHROPIC_API_KEY en el .env)
      python -m src.agente.demo --sin-api   (decisiones guionadas; ver src/agente/sin_api.py)
@@ -12,12 +13,15 @@ from __future__ import annotations
 
 import argparse
 import os
+import secrets
 import shlex
 import subprocess
 import sys
 
 from src.agente.chat import CHECKPOINTS
 from src.erp.sistema import RAIZ, crear_base
+from src.legacy.app import app as legacy_app
+from src.servidor_local import servidor_local
 
 M = {
     1: "¿Quién tiene que autorizar una factura de $ 750.000 y qué pasa en el ERP mientras tanto?",
@@ -50,8 +54,21 @@ def main() -> int:
     parser.add_argument("--sin-api", action="store_true")
     args = parser.parse_args()
 
+    credenciales_de_demo()
+    with servidor_local(legacy_app) as legacy:
+        os.environ["LEGACY_URL"] = legacy.url
+        return _correr(args.sin_api)
+
+
+def credenciales_de_demo() -> None:
+    """Si el .env no trae credenciales del legacy, genera unas al azar para esta corrida."""
+    for nombre in ("LEGACY_JWT_SECRET", "LEGACY_CLIENT_SECRET"):
+        os.environ.setdefault(nombre, secrets.token_hex(32))
+
+
+def _correr(sin_api: bool) -> int:
     entorno = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-    if args.sin_api:
+    if sin_api:
         entorno["AGENTE_SIN_API"] = "1"
     crear_base()
     CHECKPOINTS.unlink(missing_ok=True)
@@ -69,7 +86,7 @@ def main() -> int:
         salida.append("")
     texto = "\n".join(salida)
     print(texto)
-    destino = RAIZ / "resultados" / ("agente_conversaciones_sin_api.txt" if args.sin_api else "agente_conversaciones.txt")
+    destino = RAIZ / "resultados" / ("agente_conversaciones_sin_api.txt" if sin_api else "agente_conversaciones.txt")
     destino.write_text(texto + "\n", encoding="utf-8")
     print(f"\nGuardado en {destino.relative_to(RAIZ)}")
     return 0

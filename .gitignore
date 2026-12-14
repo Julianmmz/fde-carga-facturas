@@ -5,3 +5,5 @@ __pycache__/
 .chroma/
 datos/erp.sqlite
 datos/checkpoints.sqlite
+datos/canal*.sqlite
+datos/checkpoints_canal*.sqlite

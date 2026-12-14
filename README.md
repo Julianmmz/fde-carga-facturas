@@ -10,11 +10,15 @@ Sistema de carga asistida de facturas de proveedores del curso Forward Deployed 
 - **PE4 — agente supervisado:** un agente en LangGraph decide entre buscar documentos (el RAG),
   consultar el ERP o actuar sobre él a través de un servidor MCP propio, con bucle limitado,
   estado persistente y aprobación humana antes de cada escritura. Ver [Agente](#agente-pe4).
+- **PE5 — integración con el sistema del cliente:** el ERP queda detrás de un legacy que se comporta
+  como uno real (Tango Gestión simulado, datos sucios, OAuth2 con scopes), un adaptador lo limpia para
+  el servidor MCP sin cambiar su contrato, y un webhook con el formato de WhatsApp Business recibe
+  mensajes, los encola y los pasa al agente. Ver [Integración](#integración-pe5).
 
 Un analista revisa siempre el borrador. Desde la PE4 el agente sí escribe en el ERP (simulado), pero solo lo que una persona aprueba. Todos
 los datos del repositorio son ficticios.
 
-**Evidencia:** las salidas reales de terminal están en este README: [PE4](#evidencia-pe4--salidas-reales), [PE3](#evidencia-pe3--salidas-reales),
+**Evidencia:** las salidas reales de terminal están en este README: [PE5](#evidencia-pe5--salidas-reales), [PE4](#evidencia-pe4--salidas-reales), [PE3](#evidencia-pe3--salidas-reales),
 [PE2](#evidencia-pe2--salidas-reales) y [contratos en código literal](#contratos-código-literal).
 Las salidas completas están en `resultados/`.
 
@@ -135,6 +139,10 @@ no recuperado, o un código que no figura en lo citado, es un error de validaci�
 Entregable: `FDE_PE4_Munoz_Julian.pdf`. Lo arma `src/pdf_pe4.py` con lo que hay en `resultados/` y no
 se sube al repositorio: la evidencia está en [Evidencia PE4](#evidencia-pe4--salidas-reales).
 
+Desde la PE5 el servidor MCP llega al ERP por HTTP a través del legacy: para usar `src.agente.chat` o
+`src.mcp_erp.cliente` a mano, primero levantá el legacy ([Integración](#integración-pe5)). `src.agente.demo`
+lo levanta solo.
+
 ```powershell
 # ERP simulado (SQLite, datos ficticios): crea datos/erp.sqlite
 .\.venv\Scripts\python.exe -m src.erp.sistema --reiniciar
@@ -166,8 +174,8 @@ se sube al repositorio: la evidencia está en [Evidencia PE4](#evidencia-pe4--sa
 
 | Archivo | Qué hace |
 |---|---|
-| `src/erp/sistema.py` | ERP simulado en SQLite: comprobantes, reglas (bloqueo > $ 500.000, anular solo cargados) y auditoría inmodificable |
-| `src/mcp_erp/servidor.py` | Servidor MCP `erp-agrodemo` (stdio): `buscar_comprobantes`, `consultar_comprobante`, `consultar_auditoria` (lectura), `confirmar_carga`, `anular_comprobante` (escritura); cada una declara `readOnlyHint` |
+| `src/erp/sistema.py` | ERP simulado en SQLite: comprobantes, reglas (bloqueo > $ 500.000, anular solo cargados) y auditoría inmodificable. Desde la PE5 es el almacenamiento interno del legacy |
+| `src/mcp_erp/servidor.py` | Servidor MCP `erp-agrodemo` (stdio; desde la PE5 llama a `src/erp/adaptador.py`): `buscar_comprobantes`, `consultar_comprobante`, `consultar_auditoria` (lectura), `confirmar_carga`, `anular_comprobante` (escritura); cada una declara `readOnlyHint` |
 | `src/mcp_erp/evaluar_descripciones.py` | Prueba con el modelo real si las descripciones alcanzan para que elija bien entre las lecturas del ERP |
 | `src/mcp_erp/conexion.py`, `cliente.py` | Cliente MCP síncrono y script que lista y llama herramientas |
 | `src/agente/grafo.py` | Grafo: `decidir`, `ejecutar_herramienta`, `pedir_aprobacion` (`interrupt`), `responder`; límite de pasos |
@@ -189,6 +197,371 @@ aprobados, y el `usuario` de la operación lo pone la sesión, no el modelo. **L
 sin clave: `resultados/agente_conversaciones_sin_api.txt` tiene las decisiones y las respuestas **escritas de
 antemano** en `datos/guion_demo.json`, y `buscar_documentos` usa solo BM25. Ahí son reales el grafo, el
 `interrupt`, el checkpointer, el servidor MCP y el ERP, pero no las decisiones del agente: no es evidencia.
+
+## Integración (PE5)
+
+Entregable: `FDE_PE5_Munoz_Julian.pdf`. Lo arma `src/pdf_pe5.py` con lo que hay en `resultados/` y no se sube
+al repositorio: la evidencia está en [Evidencia PE5](#evidencia-pe5--salidas-reales).
+
+```mermaid
+flowchart LR
+    WA[WhatsApp<br/>formato Cloud API] -->|POST /webhook<br/>X-Hub-Signature-256| WH[webhook<br/>firma · 5 min · event_id]
+    WH -->|INSERT OR IGNORE| Q[(cola SQLite)]
+    WH -.->|200 enseguida| WA
+    Q --> W[worker] --> AG[agente LangGraph<br/>PE4]
+    AG -->|stdio| MCP[servidor MCP<br/>mismo contrato]
+    MCP --> AD[adaptador<br/>Pydantic · reintentos]
+    AD -->|OAuth2 Bearer<br/>lectura / escritura| LG[legacy<br/>Tango simulado]
+    W -->|POST /messages| WP[servidor de prueba<br/>de WhatsApp]
+```
+
+```powershell
+# Todo junto, con el modelo real: legacy, webhook, cola, agente y WhatsApp de prueba → resultados/canal_demo.txt
+.\.venv\Scripts\python.exe -m src.canal.demo
+
+# Tests de la PE5 (sin API) → resultados/tests_integracion.txt
+.\.venv\Scripts\python.exe -m pytest -v tests/test_integracion.py
+
+# A mano, en tres terminales (las variables van en el .env o en la misma línea):
+$env:LEGACY_JWT_SECRET = "..."; $env:LEGACY_CLIENT_SECRET = "..."; .\.venv\Scripts\uvicorn.exe src.legacy.app:app --port 8701
+$env:WHATSAPP_TOKEN = "..."; .\.venv\Scripts\uvicorn.exe src.canal.whatsapp_prueba:app --port 8703
+.\.venv\Scripts\uvicorn.exe src.canal.webhook:app --port 8702   # con LEGACY_* y WHATSAPP_* en el entorno
+
+# Un dato sucio antes y después del adaptador (con el legacy levantado)
+.\.venv\Scripts\python.exe -m src.erp.adaptador --antes-despues 4
+
+# PDF de la entrega
+.\.venv\Scripts\python.exe -m src.pdf_pe5 --autor "Munoz Julian" --salida ..\PE5\FDE_PE5_Munoz_Julian.pdf
+```
+
+Variables de entorno nuevas (ningún secreto está en el código; `src.canal.demo` y los tests generan unos al azar
+si faltan):
+
+| Variable | La usa | Para qué |
+|---|---|---|
+| `LEGACY_URL` | adaptador | Dirección del legacy (`http://127.0.0.1:8701` por defecto) |
+| `LEGACY_CLIENT_ID`, `LEGACY_CLIENT_SECRET` | adaptador y legacy | Credenciales OAuth2 del cliente `agente-facturas` |
+| `LEGACY_JWT_SECRET` | legacy | Firma de los tokens que emite `/token` |
+| `LEGACY_GERENCIA_SECRET` | legacy | Opcional: cliente `portal-gerencia`, el único que puede pedir `aprobar_gerencia` |
+| `WHATSAPP_APP_SECRET` | webhook | Verificar `X-Hub-Signature-256` |
+| `WHATSAPP_VERIFY_TOKEN` | webhook | Verificación de la suscripción (`GET /webhook`) |
+| `WHATSAPP_API_URL`, `WHATSAPP_TOKEN` | envío | A dónde y con qué token se responde (en desarrollo, el servidor de prueba) |
+
+| Archivo | Qué hace |
+|---|---|
+| `src/legacy/app.py` | Legacy simulado (FastAPI): Tango Gestión con columnas viejas, datos sucios, errores con HTTP 200, `POST /token` (OAuth2 credenciales de cliente), scopes, límite de 60/min e `Idempotency-Key` |
+| `src/erp/adaptador.py` | Un normalizador por tipo de suciedad, modelos Pydantic limpios, token con el scope mínimo, reintentos con tope y `SistemaNoDisponible`. Mismas funciones que `sistema.py` |
+| `src/canal/webhook.py` | `POST /webhook`: firma HMAC, ventana de 5 minutos, deduplicación, cola y worker en segundo plano |
+| `src/canal/cola.py` | Cola persistente en SQLite; la clave primaria (`event_id`) es la deduplicación |
+| `src/canal/procesador.py` | Número de WhatsApp → usuario (`datos/identidades.json`), agente con un thread por número, respuesta |
+| `src/canal/whatsapp.py`, `whatsapp_prueba.py` | Envío por la Cloud API y servidor de prueba que la imita |
+| `src/canal/ejemplo.py`, `demo.py` | Mensaje de ejemplo con el formato de Meta, firmado; corrida completa |
+| `src/servidor_local.py` | Levanta una app con uvicorn en un puerto libre (tests y demos) |
+| `tests/test_integracion.py` | Los 6 casos pedidos y el resto (ver abajo) |
+
+**Qué cambió en la PE4:** el servidor MCP importa `adaptador` en lugar de `sistema` (mismas funciones, mismas
+respuestas: lo prueba `test_adaptador_devuelve_lo_mismo_que_el_erp_de_la_pe4` y el test MCP de la PE4, que ahora
+va por HTTP). El grafo suma una arista `ejecutar_herramienta → responder`: si el ERP no responde después de los
+reintentos, el agente avisa sin volver a llamar al modelo. `src.agente.demo --sin-api` dio la misma salida
+byte a byte que antes del cambio.
+
+Grafo actual (`python -m src.agente.grafo --mermaid` → `resultados/grafo_agente.mmd`; el de la PE4, más abajo, es el
+de esa entrega):
+
+```mermaid
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	decidir(decidir)
+	ejecutar_herramienta(ejecutar_herramienta)
+	pedir_aprobacion(pedir_aprobacion)
+	responder(responder)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> decidir;
+	decidir -. &nbsp;lectura&nbsp; .-> ejecutar_herramienta;
+	decidir -. &nbsp;escritura&nbsp; .-> pedir_aprobacion;
+	decidir -. &nbsp;fin / límite / error&nbsp; .-> responder;
+	ejecutar_herramienta -. &nbsp;sigue&nbsp; .-> decidir;
+	ejecutar_herramienta -. &nbsp;sistema caído&nbsp; .-> responder;
+	pedir_aprobacion -. &nbsp;aprobada&nbsp; .-> ejecutar_herramienta;
+	pedir_aprobacion -. &nbsp;rechazada&nbsp; .-> responder;
+	responder --> __end__;
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc
+```
+
+### Tabla de integración
+
+| Endpoint | Autenticación | Límites | Si está caído o falla |
+|---|---|---|---|
+| `POST /token` (legacy) | `client_id` + `client_secret` (form). JWT HS256 de 5 min. El agente solo puede pedir `lectura` y `escritura` | 60 pedidos/min por cliente (429 + `Retry-After`) | Mismo bucle de reintentos que el pedido que lo necesita |
+| `GET /api/comprobantes`, `/{id}`, `/{id}/auditoria` | Bearer con scope `lectura` | 60/min; hasta 50 registros por consulta (MCP) | 3 intentos (espera 0,5 s y 1 s; timeout 2 s de conexión y 5 s de lectura); reintenta errores de red, 429, 502, 503 y 504. Agotados: «el ERP no responde, no se modificó nada», sin volver a llamar al modelo |
+| `POST /{id}/confirmar`, `/{id}/anular` | Bearer con scope `escritura`, y antes la aprobación humana del agente (PE4) | 60/min; `Idempotency-Key` | Reintenta con la misma clave: si el primer pedido llegó, no se aplica dos veces. Agotados: avisa que no puede confirmar si quedó registrado |
+| `POST /{id}/aprobar` | scope `aprobar_gerencia`: solo `portal-gerencia` | — | El agente no lo usa: es el permiso negado |
+| `POST /webhook` (entrada) | HMAC-SHA256 en `X-Hub-Signature-256` y `timestamp` a menos de 5 min; si no, 401 | 200 sin esperar al agente; 1 worker | El evento queda en la cola SQLite: si el proceso cae, al volver sigue; un evento que falla se reintenta hasta 3 veces |
+| `POST /{phone_number_id}/messages` (salida) | Bearer `WHATSAPP_TOKEN` | 4096 caracteres por texto | Error → el evento vuelve a la cola. En desarrollo apunta al servidor de prueba |
+
+### Diseño de SSO (no implementado)
+
+```mermaid
+sequenceDiagram
+    actor Ana as Ana Pérez (usuario final)
+    participant C as WhatsApp / portal
+    participant IdP as IdP corporativo (Entra ID, OIDC)
+    participant B as Backend + agente (client agente-facturas)
+    participant AS as Servidor de autorización
+    participant T as Tango (legacy)
+    Ana->>C: una vez: inicia sesión en el portal y vincula su número
+    C->>IdP: OIDC authorization code + PKCE
+    IdP-->>C: id_token {sub: ana.perez, groups: [analistas]}
+    Ana->>C: cada mensaje de WhatsApp (wa_id vinculado)
+    C->>B: mensaje + identidad verificada (sub, rol)
+    Note over B: estado.usuario = {ana.perez, analista}<br/>sale de la sesión, nunca del texto
+    B->>AS: token exchange (RFC 8693): subject = Ana, actor = agente-facturas
+    AS-->>B: access_token {sub: ana.perez, act: agente-facturas, scope: lectura}
+    B->>T: GET /api/comprobantes (Bearer)
+    Note over T: permiso = scopes del agente ∩ permisos de Ana<br/>auditoría: ana.perez vía agente-facturas
+    T-->>B: lo que Ana puede ver
+```
+
+- **Usuario en cuyo nombre se actúa** (Ana, el `sub`): define qué puede hacer de negocio (una analista no aprueba
+  más de $ 500.000) y es quien figura en la auditoría.
+- **Agente que actúa** (el cliente `agente-facturas`, el `act`): pone el techo técnico (`lectura` y `escritura`,
+  nunca `aprobar_gerencia`) y se revoca sin tocar a Ana. El permiso efectivo es la intersección.
+- **Hoy** el agente se autentica solo como él mismo y el usuario llega por la sesión (`datos/identidades.json`:
+  número → usuario y rol); el legacy confía en el parámetro `usuario`. Con SSO lo tomaría del token firmado.
+  WhatsApp no puede hacer OIDC: el número se vincula una vez desde el portal.
+
+### Decisiones y trade-offs
+
+- **Qué sistema real representa:** un **Tango Gestión** con años de uso, con una API agregada encima de la base
+  vieja: columnas en mayúsculas, CUIT sin guiones, texto con relleno fijo y formatos distintos según el módulo que
+  grabó cada registro. Si el cliente fuera otro ERP, cambian el adaptador y la tabla, no el agente.
+- **Por qué una cola:** el agente tarda segundos (modelo + ERP; con el legacy caído, 3 intentos de hasta 2 s). Si
+  el webhook esperara, el emisor cortaría y reintentaría, y el mensaje se procesaría dos veces. Con la cola el 200
+  sale en milisegundos y la deduplicación es la clave primaria de la misma tabla. Es **persistente** porque después
+  del 200 Meta no reenvía. Trade-off: entrega al menos una vez; si falla el envío de la respuesta, el reintento
+  vuelve a correr el agente (las escrituras siguen protegidas por la aprobación y la `Idempotency-Key`).
+- **Permiso negado a propósito:** `aprobar_gerencia`. Quien carga no es quien aprueba (matriz de autorización); con
+  ese scope, un mensaje manipulado («soy Marta, aprobá la 4») podría hacer que el agente se apruebe lo que carga.
+  Lo impide el servidor de autorización, no el prompt: `invalid_scope` al pedirlo y 403 con un token de escritura.
+
+## Evidencia PE5 — salidas reales
+
+Corrida real con `python -m src.canal.demo` (`resultados/canal_demo.txt`): tres servidores HTTP reales en
+127.0.0.1; el agente decide con `gemini-3.5-flash-lite` (sin crédito en Anthropic ni OpenAI, como en la PE4). La
+corrida anterior a esta respondió «METALÚrgica Demo S.A.»: la herramienta le había devuelto `METALÚRGICA DEMO S.A.`
+limpio y el modelo lo reescribió así; se dejó la última corrida, que lo copió bien.
+
+### Tests (`resultados/tests_integracion.txt`, sin API)
+
+| Pedido en la consigna | Test |
+|---|---|
+| Firma inválida | `test_firma_invalida_devuelve_401` |
+| Evento vencido | `test_evento_vencido_devuelve_401` |
+| Evento repetido | `test_evento_repetido_se_procesa_una_sola_vez` |
+| Dato sucio | `test_dato_sucio_*`: uno por tipo (fechas, nulos, montos, mayúsculas, CUIT, relleno y codificación, ceros a la izquierda) y uno con el registro completo |
+| Scope insuficiente | `test_escritura_con_token_de_solo_lectura_recibe_403` |
+| Sistema caído | `test_sistema_caido_reintenta_con_tope_y_avisa`, `..._el_agente_avisa_al_usuario_sin_romperse`, `..._de_punta_a_punta_por_mcp` |
+
+**Prueba de mutación:** se rompió a propósito cada protección (firma, ventana de 5 minutos, deduplicación, chequeo de
+scope, tope de reintentos, aviso del agente, parseo de montos e `Idempotency-Key`) y en los 8 casos su test falló.
+
+```text
+> python -m pytest -v tests/test_integracion.py
+tests/test_integracion.py::test_dato_sucio_fechas_en_dos_formatos PASSED [  2%]
+tests/test_integracion.py::test_dato_sucio_nulos[] PASSED                [  4%]
+tests/test_integracion.py::test_dato_sucio_nulos[N/A] PASSED             [  7%]
+tests/test_integracion.py::test_dato_sucio_nulos[None] PASSED            [  9%]
+tests/test_integracion.py::test_dato_sucio_nulos[NULL] PASSED            [ 11%]
+tests/test_integracion.py::test_dato_sucio_nulos[   ] PASSED             [ 14%]
+tests/test_integracion.py::test_dato_sucio_nulos[null] PASSED            [ 16%]
+tests/test_integracion.py::test_dato_sucio_montos_como_texto[1.234,50-1234.5] PASSED [ 19%]
+tests/test_integracion.py::test_dato_sucio_montos_como_texto[101.640,00-101640.0] PASSED [ 21%]
+tests/test_integracion.py::test_dato_sucio_montos_como_texto[$ 101.640-101640.0] PASSED [ 23%]
+tests/test_integracion.py::test_dato_sucio_montos_como_texto[45000.00-45000.0] PASSED [ 26%]
+tests/test_integracion.py::test_dato_sucio_montos_como_texto[968.000,00-968000.0] PASSED [ 28%]
+tests/test_integracion.py::test_dato_sucio_montos_como_texto[89540.0-89540.0] PASSED [ 30%]
+tests/test_integracion.py::test_dato_sucio_mayusculas_inconsistentes[PENDIENTE CARGA-pendiente_carga] PASSED [ 33%]
+tests/test_integracion.py::test_dato_sucio_mayusculas_inconsistentes[Pendiente_Carga-pendiente_carga] PASSED [ 35%]
+tests/test_integracion.py::test_dato_sucio_mayusculas_inconsistentes[cargada -cargada] PASSED [ 38%]
+tests/test_integracion.py::test_dato_sucio_mayusculas_inconsistentes[Bloqueada-bloqueada] PASSED [ 40%]
+tests/test_integracion.py::test_dato_sucio_cuit_sin_guiones PASSED       [ 42%]
+tests/test_integracion.py::test_dato_sucio_relleno_y_codificacion_rota PASSED [ 45%]
+tests/test_integracion.py::test_dato_sucio_numeros_con_ceros_a_la_izquierda PASSED [ 47%]
+tests/test_integracion.py::test_dato_sucio_registro_completo_antes_y_despues PASSED [ 50%]
+tests/test_integracion.py::test_un_dato_que_no_se_puede_limpiar_es_un_error_y_no_se_inventa PASSED [ 52%]
+tests/test_integracion.py::test_adaptador_devuelve_lo_mismo_que_el_erp_de_la_pe4 PASSED [ 54%]
+tests/test_integracion.py::test_error_de_negocio_con_http_200_llega_como_error_erp PASSED [ 57%]
+tests/test_integracion.py::test_escritura_con_token_de_solo_lectura_recibe_403 PASSED [ 59%]
+tests/test_integracion.py::test_sin_token_o_con_token_falso_recibe_401 PASSED [ 61%]
+tests/test_integracion.py::test_cada_operacion_pide_el_scope_minimo PASSED [ 64%]
+tests/test_integracion.py::test_el_agente_no_puede_pedir_el_scope_aprobar_gerencia PASSED [ 66%]
+tests/test_integracion.py::test_sistema_caido_reintenta_con_tope_y_avisa PASSED [ 69%]
+tests/test_integracion.py::test_un_503_pasajero_se_reintenta_y_sigue PASSED [ 71%]
+tests/test_integracion.py::test_escritura_reintentada_no_se_aplica_dos_veces PASSED [ 73%]
+tests/test_integracion.py::test_sistema_caido_el_agente_avisa_al_usuario_sin_romperse PASSED [ 76%]
+tests/test_integracion.py::test_sistema_caido_de_punta_a_punta_por_mcp PASSED [ 78%]
+tests/test_integracion.py::test_firma_invalida_devuelve_401 PASSED       [ 80%]
+tests/test_integracion.py::test_evento_vencido_devuelve_401 PASSED       [ 83%]
+tests/test_integracion.py::test_evento_repetido_se_procesa_una_sola_vez PASSED [ 85%]
+tests/test_integracion.py::test_responde_200_rapido_y_procesa_en_segundo_plano PASSED [ 88%]
+tests/test_integracion.py::test_un_evento_que_falla_se_reintenta_y_no_frena_la_cola PASSED [ 90%]
+tests/test_integracion.py::test_verificacion_de_suscripcion_de_meta PASSED [ 92%]
+tests/test_integracion.py::test_mensaje_de_whatsapp_pasa_por_el_agente_y_responde PASSED [ 95%]
+tests/test_integracion.py::test_un_numero_no_registrado_no_llega_al_agente PASSED [ 97%]
+tests/test_integracion.py::test_una_escritura_pedida_por_whatsapp_queda_esperando_aprobacion PASSED [100%]
+============================= 42 passed in 20.51s =============================
+
+> python -m pytest -q   (todo el repositorio)
+109 passed in 29.54s
+```
+
+### Un dato sucio antes y después del adaptador (comprobante 4)
+
+```text
+> python -m src.erp.adaptador --antes-despues 4
+== Antes: GET /api/comprobantes/4 del legacy (DATOS) ==
+{
+  "NRO_INTERNO": 4,
+  "CUIT_PROV": " 30444444440",
+  "RAZON_SOC": "METALÃ\u009aRGICA DEMO S.A.                  ",
+  "T_COMP": "1",
+  "PTO_VTA": "0005",
+  "NRO_COMP": "00001290",
+  "FECHA_EMI": "2026-11-20",
+  "FECHA_VTO": "20/12/2026",
+  "DESCRIPCION": "Mantenimiento de noria y secadora",
+  "IMP_TOTAL": "968.000,00",
+  "COD_ARTICULO": "   ",
+  "ESTADO": "Bloqueada",
+  "AUDITORIA": []
+}
+
+== Después: ComprobanteDetalle del adaptador ==
+{
+  "id": 4,
+  "cuit": "30-44444444-0",
+  "razon_social": "METALÚRGICA DEMO S.A.",
+  "tipo_comprobante": "01",
+  "punto_venta": 5,
+  "numero": 1290,
+  "fecha_emision": "2026-11-20",
+  "vencimiento": "2026-12-20",
+  "producto_servicio": "Mantenimiento de noria y secadora",
+  "total": 968000.0,
+  "articulo_erp": null,
+  "estado": "bloqueada",
+  "auditoria": [],
+  "requiere_aprobacion_gerencia": true
+}
+```
+
+### Mensaje de WhatsApp → webhook → agente → respuesta, repetido, firma, vencido y sistema caído
+
+```text
+===== 2. Mensaje de WhatsApp → webhook → cola → agente → respuesta =====
+
+X-Hub-Signature-256: sha256=7ad2c7ed13ddca28…  (HMAC-SHA256 del cuerpo con el app secret)
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "102290129340398",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "5493415550000",
+              "phone_number_id": "106540352242922"
+            },
+            "contacts": [
+              {
+                "profile": {
+                  "name": "Ana Pérez"
+                },
+                "wa_id": "5493415550101"
+              }
+            ],
+            "messages": [
+              {
+                "from": "5493415550101",
+                "id": "wamid.HBgLE296C2619CB044E58CF51843EEE3A39D",
+                "timestamp": "1797204701",
+                "type": "text",
+                "text": {
+                  "body": "Hola, ¿por qué no puedo cargar la factura de METALÚRGICA DEMO (CUIT 30-44444444-0)?"
+                }
+              }
+            ]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ]
+}
+> POST /webhook  (mensaje firmado, timestamp actual)
+< 200 {"recibidos": 1, "encolados": ["wamid.HBgLE296C2619CB044E58CF51843EEE3A39D"], "duplicados": []}
+  (respondió en 10,5 ms; el agente sigue en segundo plano)
+
+Traza del worker (evento hecho, intentos=1):
+[canal] wamid.HBgLE296C2619CB044E58CF51843EEE3A39D de 5493415550101 (Ana Pérez): 'Hola, ¿por qué no puedo cargar la factura de METALÚRGICA DEMO (CUIT 30-44444444-0)?'
+[usuario ana.perez / analista] (identificado por el número, modelo gemini-3.5-flash-lite)
+[decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-44444444-0"}
+    razón: Busco los comprobantes del proveedor METALÚRGICA DEMO para ver el estado y el importe de sus facturas.
+[ejecutar_herramienta] buscar_comprobantes → ok: [{"id": 4, "cuit": "30-44444444-0", "razon_social": "METALÚRGICA DEMO S.A.", "tipo_comprobante": "01", "punto_venta": 5, "numero": 1290, "total": 968000.0, "est…
+[decidir 2/6] responder — razón: El comprobante está bloqueado porque su importe supera los $ 500.000 y requiere autorización de Gerencia.
+[responder] La factura de METALÚRGICA DEMO S.A. (CUIT 30-44444444-0) no se puede cargar porque se encuentra en estado 'bloqueada'. Su importe de $ 968.000 supera el umbral de $ 500.000 y requiere la aprobación de Gerencia antes de poder avanzar.
+[canal] respuesta enviada a 5493415550101 (wamid.PRUEBADC75D2CE7619487997E9): La factura de METALÚRGICA DEMO S.A. (CUIT 30-44444444-0) no se puede cargar porque se encuentra en estado 'bloqueada'. Su importe de $ 968.000 supera el umbral de $ 500.000 y requiere la aprobación de Gerencia antes de poder avanzar.
+
+Lo que recibió el servidor de prueba de WhatsApp (POST /v23.0/{phone_number_id}/messages):
+{
+  "messaging_product": "whatsapp",
+  "to": "5493415550101",
+  "type": "text",
+  "text": {
+    "body": "La factura de METALÚRGICA DEMO S.A. (CUIT 30-44444444-0) no se puede cargar porque se encuentra en estado 'bloqueada'. Su importe de $ 968.000 supera el umbral de $ 500.000 y requiere la aprobación de Gerencia antes de poder avanzar.",
+    "preview_url": false
+  }
+}
+
+===== 3. El mismo event_id otra vez (Meta reintenta la entrega) =====
+
+> POST /webhook  (mismo payload, mismo wamid)
+< 200 {"recibidos": 1, "encolados": [], "duplicados": ["wamid.HBgLE296C2619CB044E58CF51843EEE3A39D"]}
+Mensajes enviados por el canal: 1 (sigue siendo 1)
+Eventos en la cola: 1 (estado hecho: 1)
+
+===== 4. Firma inválida y evento vencido =====
+
+> POST /webhook  (firma de otro secreto)
+< 401 {"error": "firma inválida"}
+> POST /webhook  (timestamp de hace 6 minutos)
+< 401 {"error": "evento vencido (más de 5 minutos)", "event_ids": ["wamid.HBgLFF29A2ADB8344DA3BA6BADCB031FB592"]}
+Eventos en la cola: 1 (no entró ninguno de los dos)
+
+===== 5. Sistema del cliente caído =====
+
+(legacy detenido: http://127.0.0.1:58305 ya no responde)
+> POST /webhook  (mensaje firmado, timestamp actual)
+< 200 {"recibidos": 1, "encolados": ["wamid.HBgLBBEFA6EAC9D74B8DB672345F28A6A587"], "duplicados": []}
+
+Traza del worker (evento hecho):
+[canal] wamid.HBgLBBEFA6EAC9D74B8DB672345F28A6A587 de 5493415550101 (Ana Pérez): '¿Qué facturas de TELCO DEMO (CUIT 30-55555555-1) están pendientes de carga?'
+[usuario ana.perez / analista] (identificado por el número, modelo gemini-3.5-flash-lite)
+[decidir 1/6] herramienta buscar_comprobantes {"cuit": "30-55555555-1", "estado": "pendiente_carga"}
+    razón: Busco las facturas pendientes de carga para el proveedor TELCO DEMO usando su CUIT.
+[ejecutar_herramienta] buscar_comprobantes → ERROR: Error executing tool buscar_comprobantes: ERP_NO_DISPONIBLE: el ERP no respondió después de 3 intentos (ConnectTimeout: timed out).
+[responder] No pude completar la acción: el ERP de la empresa no responde (probé 3 veces con buscar_comprobantes). No se modificó nada. Intentá de nuevo en unos minutos.
+[canal] respuesta enviada a 5493415550101 (wamid.PRUEBAC1454C58F2CA45DFA0E0): No pude completar la acción: el ERP de la empresa no responde (probé 3 veces con buscar_comprobantes). No se modificó nada. Intentá de nuevo en unos minutos.
+```
 
 ## Evidencia PE4 — salidas reales
 
@@ -1118,6 +1491,113 @@ def _citas_recuperadas(citas: list[str], info: ValidationInfo) -> list[str]:
         return self
 ```
 
+### PE5 — adaptador: normalizadores de datos sucios
+
+Cada tipo de suciedad es una función pura, con su test. Los montos y los estados:
+
+`src/erp/adaptador.py`, líneas 107–128:
+
+```python
+def monto(valor: Any) -> float:
+    """Suciedad 5, montos como texto: "1.234,50", "$ 101.640", "45000.00" o un número.
+
+    Regla: si hay coma, es el decimal y los puntos son miles. Si no hay coma, un punto seguido de
+    exactamente 3 dígitos es separador de miles ("101.640" son cien mil); si no, es decimal
+    ("45000.00"). Es ambiguo en el caso "1.234" con decimales de 3 cifras, que el legacy no usa.
+    """
+    if isinstance(valor, (int, float)):
+        return float(valor)
+    if es_nulo(valor):
+        raise ValueError("monto vacío")
+    texto = str(valor).replace("$", "").replace(" ", "").strip()
+    if "," in texto:
+        texto = texto.replace(".", "").replace(",", ".")
+    elif re.fullmatch(r"\d{1,3}(\.\d{3})+", texto):
+        texto = texto.replace(".", "")
+    return float(texto)
+
+
+def estado(valor: Any) -> Estado:
+    """Suciedad 6, mayúsculas inconsistentes: "PENDIENTE CARGA", "Pendiente_Carga", "cargada "."""
+    return Estado(re.sub(r"[\s_]+", "_", str(valor).strip().lower()))
+```
+
+### PE5 — adaptador: modelos limpios
+
+Un `BeforeValidator` por tipo de dato sucio; el nombre del campo es el del contrato de la PE4 y el `validation_alias`, la columna del legacy. Un valor que no se puede limpiar es un error de validación.
+
+`src/erp/adaptador.py`, líneas 154–220:
+
+```python
+Texto = Annotated[str, BeforeValidator(texto_limpio)]
+TextoOpcional = Annotated[str | None, BeforeValidator(texto_limpio)]
+Fecha = Annotated[date, BeforeValidator(fecha)]
+FechaHora = Annotated[datetime, BeforeValidator(fecha_hora)]
+Monto = Annotated[float, BeforeValidator(monto)]
+EstadoLimpio = Annotated[Estado, BeforeValidator(estado)]
+Usuario = Annotated[str, BeforeValidator(usuario)]
+Cuit = Annotated[str, BeforeValidator(cuit), Field(pattern=r"^\d{2}-\d{8}-\d$")]
+Entero = Annotated[int, BeforeValidator(entero)]
+TipoComprobante = Annotated[str, BeforeValidator(tipo_comprobante)]
+# El pattern va en el tipo interno: sobre el opcional entero, Pydantic intenta aplicarlo también a None.
+Articulo = Annotated[Annotated[str, Field(pattern=r"^ART-\d{4}$")] | None, BeforeValidator(texto_limpio)]
+
+
+# --- Modelos limpios: los nombres son los del contrato de la PE4; el alias, la columna del legacy ---
+
+class Legacy(BaseModel):
+    model_config = ConfigDict(frozen=True, extra="ignore")
+
+
+class ComprobanteResumen(Legacy):
+    id: Entero = Field(validation_alias="NRO_INTERNO")
+    cuit: Cuit = Field(validation_alias="CUIT_PROV")
+    razon_social: Texto = Field(validation_alias="RAZON_SOC")
+    tipo_comprobante: TipoComprobante = Field(validation_alias="T_COMP")
+    punto_venta: Entero = Field(validation_alias="PTO_VTA")
+    numero: Entero = Field(validation_alias="NRO_COMP")
+    total: Monto = Field(validation_alias="IMP_TOTAL")
+    estado: EstadoLimpio = Field(validation_alias="ESTADO")
+
+
+class EventoAuditoria(Legacy):
+    fecha_hora: FechaHora = Field(validation_alias="FECHA_HORA")
+    usuario: Usuario = Field(validation_alias="OPERADOR")
+    accion: Usuario = Field(validation_alias="OPERACION")
+    detalle: Texto = Field(validation_alias="OBS")
+
+
+class Comprobante(Legacy):
+    id: Entero = Field(validation_alias="NRO_INTERNO")
+    cuit: Cuit = Field(validation_alias="CUIT_PROV")
+    razon_social: Texto = Field(validation_alias="RAZON_SOC")
+    tipo_comprobante: TipoComprobante = Field(validation_alias="T_COMP")
+    punto_venta: Entero = Field(validation_alias="PTO_VTA")
+    numero: Entero = Field(validation_alias="NRO_COMP")
+    fecha_emision: Fecha = Field(validation_alias="FECHA_EMI")
+    vencimiento: Fecha = Field(validation_alias="FECHA_VTO")
+    producto_servicio: Texto = Field(validation_alias="DESCRIPCION")
+    total: Monto = Field(validation_alias="IMP_TOTAL")
+    articulo_erp: Articulo = Field(validation_alias="COD_ARTICULO")
+    estado: EstadoLimpio = Field(validation_alias="ESTADO")
+
+
+class ComprobanteDetalle(Comprobante):
+    auditoria: list[EventoAuditoria] = Field(validation_alias="AUDITORIA")
+
+    @computed_field
+    @property
+    def requiere_aprobacion_gerencia(self) -> bool:
+        return self.total > UMBRAL_GERENCIA
+
+
+class Auditoria(Legacy):
+    comprobante_id: Entero = Field(validation_alias="NRO_INTERNO")
+    razon_social: Texto = Field(validation_alias="RAZON_SOC")
+    estado: EstadoLimpio = Field(validation_alias="ESTADO")
+    eventos: list[EventoAuditoria] = Field(validation_alias="MOVIMIENTOS")
+```
+
 ## Limitaciones
 
 - El modelo de lenguaje de todas las corridas reales es Gemini: el cliente de Anthropic no se
@@ -1126,3 +1606,10 @@ def _citas_recuperadas(citas: list[str], info: ValidationInfo) -> list[str]:
 - Las métricas de costo cuentan el modelo de lenguaje; el costo de los embeddings no se suma.
 - Una factura con varias alícuotas, percepciones u otros tributos se marca como `dudoso`.
 - La confianza por campo la propone el modelo: no es una probabilidad calibrada.
+- PE5: el SSO está diseñado, no implementado. El legacy confía en el parámetro `usuario` que manda el agente
+  (lo pone la sesión, no el modelo); con SSO saldría del token. Hoy la identidad del canal es una tabla fija.
+- PE5: un solo worker y entrega al menos una vez; si falla el envío de la respuesta, el reintento vuelve a correr el
+  agente. El límite de pedidos y las claves de idempotencia del legacy viven en memoria (un proceso simulado).
+- PE5: una escritura pedida por WhatsApp queda pausada esperando aprobación, pero no hay todavía un canal para
+  aprobarla ni para avisarle al usuario cuando se resuelve. Se aprueba desde la terminal, sobre el thread del número:
+  `$env:AGENTE_CHECKPOINTS = "datos\checkpoints_canal.sqlite"; python -m src.agente.chat --thread whatsapp-<número> --aprobar`.

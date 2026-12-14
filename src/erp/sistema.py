@@ -1,7 +1,8 @@
 """ERP simulado de AgroDemo S.A.: comprobantes de proveedores y registro de auditoría en SQLite.
 
-Es el "sistema del cliente" de la PE4. El servidor MCP solo llama a estas funciones; en la PE5
-se reemplazan por la integración con el sistema legacy sin cambiar el contrato del servidor.
+Fue el "sistema del cliente" de la PE4, llamado en proceso por el servidor MCP. Desde la PE5 es
+el almacenamiento interno del legacy simulado (src/legacy/app.py): el servidor MCP ya no lo
+importa, habla con el legacy por HTTP a través de src/erp/adaptador.py, con el mismo contrato.
 
 Las reglas de negocio son las de los documentos del cliente (documentos/*.md):
 - Una factura de más de $ 500.000 queda bloqueada hasta que Gerencia la aprueba
@@ -213,6 +214,18 @@ def confirmar_carga(comprobante_id: int, articulo_erp: str, usuario: str) -> dic
             (Estado.CARGADA.value, articulo_erp, comprobante_id),
         )
         _auditar(con, usuario, "confirmar_carga", comprobante_id, f"artículo {articulo_erp}")
+        return _comprobante(con, comprobante_id)
+
+
+def aprobar_gerencia(comprobante_id: int, usuario: str) -> dict:
+    """Gerencia libera una factura bloqueada. En la PE5 el legacy la expone con el scope
+    aprobar_gerencia, que el agente no puede pedir: es el permiso que se le niega a propósito."""
+    with closing(_conectar()) as con, con:
+        comprobante = _comprobante(con, comprobante_id)
+        if comprobante["estado"] != Estado.BLOQUEADA.value:
+            raise ErrorERP(f"El comprobante {comprobante_id} está {comprobante['estado']}: solo se aprueba uno bloqueado.")
+        con.execute("UPDATE comprobantes SET estado = ? WHERE id = ?", (Estado.APROBADA.value, comprobante_id))
+        _auditar(con, usuario, "aprobar_gerencia", comprobante_id, "aprobación de Gerencia")
         return _comprobante(con, comprobante_id)
 
 

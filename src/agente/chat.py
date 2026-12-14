@@ -38,38 +38,47 @@ def _corto(valor, largo: int = 160) -> str:
     return texto if len(texto) <= largo else texto[:largo] + "…"
 
 
-def imprimir(nodo: str, cambio: dict, max_pasos: int) -> None:
+def lineas(nodo: str, cambio: dict, max_pasos: int) -> list[str]:
+    """La traza de un paso del grafo. La usan la terminal y el canal de WhatsApp (src/canal/procesador.py)."""
+    salida = []
+    agregar = salida.append
     if nodo == "__interrupt__":
         pendiente = cambio[0].value
-        print("[pedir_aprobacion] PAUSA: el grafo espera una decisión humana (interrupt)")
-        print(f"    acción:     {pendiente['herramienta']}")
-        print(f"    parámetros: {json.dumps(pendiente['parametros'], ensure_ascii=False)}")
-        print(f"    resumen:    {pendiente['resumen']}")
-        print(f"    por qué:    {pendiente['razon']}")
-        return
+        agregar("[pedir_aprobacion] PAUSA: el grafo espera una decisión humana (interrupt)")
+        agregar(f"    acción:     {pendiente['herramienta']}")
+        agregar(f"    parámetros: {json.dumps(pendiente['parametros'], ensure_ascii=False)}")
+        agregar(f"    resumen:    {pendiente['resumen']}")
+        agregar(f"    por qué:    {pendiente['razon']}")
+        return salida
     cambio = cambio or {}
     accion = cambio.get("accion") or {}
     if nodo == "decidir":
         paso = cambio.get("pasos", "-")
         if accion.get("tipo") == "herramienta":
-            print(f"[decidir {paso}/{max_pasos}] herramienta {accion['herramienta']} {_corto(accion['argumentos'])}")
-            print(f"    razón: {accion['razon']}")
+            agregar(f"[decidir {paso}/{max_pasos}] herramienta {accion['herramienta']} {_corto(accion['argumentos'])}")
+            agregar(f"    razón: {accion['razon']}")
         elif accion.get("tipo") == "responder":
-            print(f"[decidir {paso}/{max_pasos}] responder — razón: {accion['razon']}")
+            agregar(f"[decidir {paso}/{max_pasos}] responder — razón: {accion['razon']}")
         elif accion.get("tipo") == "limite":
-            print(f"[decidir] LÍMITE: ya se usaron {accion['max_pasos']} de {accion['max_pasos']} pasos, no se llama al modelo")
+            agregar(f"[decidir] LÍMITE: ya se usaron {accion['max_pasos']} de {accion['max_pasos']} pasos, no se llama al modelo")
         else:
-            print(f"[decidir] ERROR: {accion.get('mensaje')}")
+            agregar(f"[decidir] ERROR: {accion.get('mensaje')}")
     elif nodo == "ejecutar_herramienta":
         for m in cambio.get("mensajes", []):
             estado = "ok" if m["ok"] else "ERROR"
-            print(f"[ejecutar_herramienta] {m['nombre']} → {estado}: {_corto(m['contenido'])}")
+            agregar(f"[ejecutar_herramienta] {m['nombre']} → {estado}: {_corto(m['contenido'])}")
     elif nodo == "pedir_aprobacion":
         for m in cambio.get("mensajes", []):
-            print(f"[pedir_aprobacion] {m['contenido']}")
+            agregar(f"[pedir_aprobacion] {m['contenido']}")
     elif nodo == "responder":
         for m in cambio.get("mensajes", []):
-            print(f"[responder] {m['contenido']}")
+            agregar(f"[responder] {m['contenido']}")
+    return salida
+
+
+def imprimir(nodo: str, cambio: dict, max_pasos: int) -> None:
+    for linea in lineas(nodo, cambio, max_pasos):
+        print(linea)
 
 
 def correr(grafo, entrada, config: dict, max_pasos: int) -> None:

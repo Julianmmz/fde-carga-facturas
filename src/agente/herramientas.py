@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from typing import Protocol
 
 from src.agente.contratos import Resultado
+from src.erp.adaptador import MARCA_CAIDO
 from src.mcp_erp import conexion
 
 # Parámetros que no elige el modelo: los completa el agente con datos de la sesión.
@@ -84,7 +85,10 @@ class HerramientasReales:
         if nombre == BUSCAR_DOCUMENTOS.nombre:
             return self._buscar_documentos(argumentos.get("pregunta", ""), usuario)
         resultado = conexion.llamar_herramienta(nombre, argumentos)
-        return Resultado(ok=resultado.ok, contenido=resultado.contenido)
+        # El error viaja por MCP como texto: la marca es la única forma de distinguir "el ERP está
+        # caído" de "el ERP rechazó la operación", que el modelo sí tiene que explicar.
+        caido = not resultado.ok and MARCA_CAIDO in str(resultado.contenido)
+        return Resultado(ok=resultado.ok, contenido=resultado.contenido, sistema_caido=caido)
 
     def _buscar_documentos(self, pregunta: str, usuario: dict) -> Resultado:
         from src.proveedores import ErrorProveedor

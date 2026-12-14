@@ -55,3 +55,6 @@ class Decision(Contrato):
 class Resultado(BaseModel):
     ok: bool
     contenido: object
+    # El sistema del cliente no respondió después de los reintentos del adaptador (PE5). El agente
+    # corta el turno y se lo dice al usuario, sin volver a llamar al modelo ni a la herramienta.
+    sistema_caido: bool = False

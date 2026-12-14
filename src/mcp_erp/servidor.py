@@ -1,8 +1,10 @@
 """Servidor MCP del ERP simulado: 3 herramientas de lectura y 2 de escritura, con parámetros tipados.
 
 Las descripciones son lo que lee el modelo para elegir: dicen cuándo usar cada herramienta,
-cuándo NO, y qué devuelve. El contrato (nombres, parámetros y respuestas) es el que se mantiene
-en la PE5, cuando src/erp/sistema.py se reemplace por la integración con el sistema legacy.
+cuándo NO, y qué devuelve. El contrato (nombres, parámetros y respuestas) es el de la PE4. Desde
+la PE5 las funciones salen de src/erp/adaptador.py, que habla con el legacy (Tango simulado) por
+HTTP con OAuth2 y limpia sus datos, en vez de src/erp/sistema.py en proceso: cambió este import y
+nada más.
 
 Las herramientas de escritura no piden permiso: eso lo hace el agente (interrupt de LangGraph)
 antes de llamarlas. El servidor sí aplica las reglas del ERP y deja todo en auditoría.
@@ -23,7 +25,7 @@ from mcp.server.fastmcp.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field
 
-from src.erp import sistema
+from src.erp import adaptador
 from src.erp.sistema import ErrorERP, Estado
 
 mcp = FastMCP(
@@ -67,7 +69,7 @@ def buscar_comprobantes(
     cargó o anuló cada comprobante, ni filtra por usuario: "cargada" no dice por quién. Para eso,
     consultar_auditoria con el id de cada comprobante.
     """
-    return _ejecutar(sistema.buscar_comprobantes, cuit, estado, limite)
+    return _ejecutar(adaptador.buscar_comprobantes, cuit, estado, limite)
 
 
 @mcp.tool(annotations=LECTURA)
@@ -79,7 +81,7 @@ def consultar_comprobante(comprobante_id: ComprobanteId) -> dict:
     Usar antes de confirmar o anular un comprobante, para verificar que es el correcto. Si no se
     conoce el id, buscarlo primero con buscar_comprobantes.
     """
-    return _ejecutar(sistema.consultar_comprobante, comprobante_id)
+    return _ejecutar(adaptador.consultar_comprobante, comprobante_id)
 
 
 @mcp.tool(annotations=LECTURA)
@@ -93,7 +95,7 @@ def consultar_auditoria(comprobante_id: ComprobanteId) -> dict:
     Trabaja de a UN comprobante y no busca por usuario: para "¿qué cargó tal usuario?", listar con
     buscar_comprobantes y consultar la auditoría de cada id antes de responder.
     """
-    return _ejecutar(sistema.consultar_auditoria, comprobante_id)
+    return _ejecutar(adaptador.consultar_auditoria, comprobante_id)
 
 
 @mcp.tool(annotations=ESCRITURA)
@@ -109,7 +111,7 @@ def confirmar_carga(
     (más de $ 500.000 sin aprobación de Gerencia). El artículo tiene que salir de la tabla de
     equivalencias (buscar_documentos), nunca deducirse. Finalizar la carga no tiene vuelta atrás.
     """
-    return _ejecutar(sistema.confirmar_carga, comprobante_id, articulo_erp, usuario)
+    return _ejecutar(adaptador.confirmar_carga, comprobante_id, articulo_erp, usuario)
 
 
 @mcp.tool(annotations=ESCRITURA)
@@ -124,7 +126,7 @@ def anular_comprobante(
     Solo para comprobantes en estado `cargada`. No borra nada: el comprobante queda `anulada` y
     el motivo en auditoría. Para corregir datos, después se vuelve a cargar la factura correcta.
     """
-    return _ejecutar(sistema.anular_comprobante, comprobante_id, motivo, usuario)
+    return _ejecutar(adaptador.anular_comprobante, comprobante_id, motivo, usuario)
 
 
 if __name__ == "__main__":

@@ -188,7 +188,8 @@ def test_la_auditoria_no_se_puede_modificar():
         con.execute("UPDATE auditoria SET usuario = 'otro'")
 
 
-def test_servidor_mcp_lista_las_herramientas_y_llama_una():
+def test_servidor_mcp_lista_las_herramientas_y_llama_una(legacy):
+    """Desde la PE5 el servidor MCP llega al ERP por HTTP a través del adaptador: mismo contrato."""
     from src.mcp_erp.conexion import listar_herramientas, llamar_herramienta
 
     herramientas = {h.nombre: h for h in listar_herramientas()}

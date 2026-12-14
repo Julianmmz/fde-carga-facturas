@@ -3,6 +3,7 @@
     decidir ──► ejecutar_herramienta ──► decidir      (lectura: se ejecuta directo)
     decidir ──► pedir_aprobacion ──► ejecutar_herramienta / responder   (escritura: interrupt)
     decidir ──► responder ──► END                     (respuesta, límite de pasos o error)
+    ejecutar_herramienta ──► responder                (PE5: el ERP no responde tras los reintentos)
 
 El estado vive en un checkpointer (SQLite): una conversación pausada por aprobación, o terminada,
 se retoma con el mismo thread_id desde otro proceso.
@@ -25,6 +26,7 @@ from langgraph.types import interrupt
 
 from src.agente.contratos import Decision, TipoDecision
 from src.agente.herramientas import MAX_CARACTERES, Herramientas
+from src.erp.adaptador import INTENTOS
 from src.erp.sistema import RAIZ
 from src.motor import FalloLLM, Medidor, generar_validado
 from src.prompts import PLANTILLA_AGENTE, PLANTILLA_REINTENTO_AGENTE, PROMPT_SISTEMA_AGENTE
@@ -164,10 +166,15 @@ def construir_grafo(cliente: ClienteLLM, herramientas: Herramientas, checkpointe
             if not (pendiente.get("aprobada") and pendiente.get("parametros") == argumentos):
                 raise RuntimeError(f"{nombre} sin aprobación humana: no se ejecuta")
         resultado = herramientas.ejecutar(nombre, argumentos, estado["usuario"])
-        return {
+        cambio = {
             "mensajes": [{"rol": "herramienta", "nombre": nombre, "ok": resultado.ok, "contenido": resultado.contenido}],
             "pendiente_aprobacion": None,
         }
+        if resultado.sistema_caido:
+            # El adaptador ya reintentó con tope: volver a decidir haría que el modelo pruebe otra
+            # herramienta contra el mismo ERP caído y gaste pasos. Se corta y se avisa.
+            cambio["accion"] = {"tipo": "caido", "herramienta": nombre, "escritura": catalogo[nombre].escritura}
+        return cambio
 
     def responder(estado: Estado) -> dict:
         accion = estado["accion"] or {}
@@ -181,6 +188,16 @@ def construir_grafo(cliente: ClienteLLM, herramientas: Herramientas, checkpointe
                 "así que me detengo acá. No ejecuté ninguna acción sobre el ERP. "
                 f"Alcancé a hacer: {'; '.join(hechas) or 'nada'}. "
                 "Dividí la consulta en partes más chicas o derivala a un analista."
+            )
+        elif tipo == "caido":
+            if accion["escritura"]:
+                efecto = ("No pude confirmar que la operación haya quedado registrada: antes de volver a "
+                          "pedirla, consultá el comprobante cuando el sistema vuelva.")
+            else:
+                efecto = "No se modificó nada."
+            texto = (
+                f"No pude completar la acción: el ERP de la empresa no responde (probé {INTENTOS} veces "
+                f"con {accion['herramienta']}). {efecto} Intentá de nuevo en unos minutos."
             )
         elif tipo == "rechazada":
             texto = (
@@ -198,6 +215,9 @@ def construir_grafo(cliente: ClienteLLM, herramientas: Herramientas, checkpointe
             return "fin / límite / error"
         return "escritura" if catalogo[accion["herramienta"]].escritura else "lectura"
 
+    def _ruta_resultado(estado: Estado) -> Literal["sigue", "sistema caído"]:
+        return "sistema caído" if (estado["accion"] or {}).get("tipo") == "caido" else "sigue"
+
     def _ruta_aprobacion(estado: Estado) -> Literal["aprobada", "rechazada"]:
         return "rechazada" if estado["accion"]["tipo"] == "rechazada" else "aprobada"
 
@@ -213,7 +233,10 @@ def construir_grafo(cliente: ClienteLLM, herramientas: Herramientas, checkpointe
     grafo.add_conditional_edges("pedir_aprobacion", _ruta_aprobacion, {
         "aprobada": "ejecutar_herramienta", "rechazada": "responder",
     })
-    grafo.add_edge("ejecutar_herramienta", "decidir")  # el bucle: vuelve a decidir con el resultado
+    # El bucle: vuelve a decidir con el resultado, salvo que el sistema del cliente esté caído.
+    grafo.add_conditional_edges("ejecutar_herramienta", _ruta_resultado, {
+        "sigue": "decidir", "sistema caído": "responder",
+    })
     grafo.add_edge("responder", END)
     return grafo.compile(checkpointer=checkpointer)
 
